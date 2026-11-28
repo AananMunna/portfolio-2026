@@ -62,8 +62,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <CustomCursor />
         <ClickSound />
         <Navbar />
-        {children}
-        <Footer />
+        <div id="page-root">
+          {children}
+          <Footer />
+        </div>
       </body>
     </html>
   );

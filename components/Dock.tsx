@@ -174,15 +174,6 @@ function Slot({
       style={{ width: layout.slot }}
       className={`relative shrink-0 ${hideOnPhone ? "hidden sm:block" : "block"}`}
     >
-      {active && (
-        <motion.span
-          layoutId="dock-active"
-          aria-hidden
-          className="dock-active absolute -inset-x-px -bottom-1.5 -top-1 rounded-[20px]"
-          transition={{ type: "spring", stiffness: 520, damping: 38 }}
-        />
-      )}
-
       <motion.button
         type="button"
         aria-label={label}
@@ -250,7 +241,7 @@ function Orb({
   mouseX: MotionValue<number>;
   layout: Layout;
   active: boolean;
-  onPress: () => void;
+  onPress: (el: Element) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const bounce = useAnimationControls();
@@ -272,13 +263,13 @@ function Orb({
               ? { scale, transformOrigin: "50% 100%", width: layout.orb, height: layout.orb }
               : { width: layout.orb, height: layout.orb }
           }
-          onClick={() => {
+          onClick={(e) => {
             haptic();
             bounce.start({
               y: [0, -14, 0, -6, 0],
               transition: { duration: 0.65, ease: "easeOut" },
             });
-            onPress();
+            onPress(e.currentTarget);
           }}
           className="dock-orb-ring hover-target group relative flex items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent"
           data-active={active ? "1" : undefined}
@@ -317,7 +308,7 @@ export default function Dock({
 }: {
   visible: boolean;
   active: string;
-  onGo: (id: string) => void;
+  onGo: (id: string, from?: Element) => void;
   onMenu: () => void;
 }) {
   const mouseX = useMotionValue(9999);
@@ -339,7 +330,7 @@ export default function Dock({
       active={active === e.id}
       badge={e.badge}
       hideOnPhone={e.hideOnPhone}
-      onPress={() => onGo(e.id)}
+      onPress={(el) => onGo(e.id, el)}
       render={iconOf(e.Icon)}
     />
   );
@@ -369,7 +360,7 @@ export default function Dock({
             {/* left group: pushed against the orb */}
             <div className="flex items-end justify-end">{LEFT.map(slot)}</div>
 
-            <Orb mouseX={mouseX} layout={layout} active={active === "home"} onPress={() => onGo("home")} />
+            <Orb mouseX={mouseX} layout={layout} active={active === "home"} onPress={(el) => onGo("home", el)} />
 
             {/* right group: same item count as the left */}
             <div className="flex items-end justify-start">

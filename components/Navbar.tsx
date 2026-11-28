@@ -19,6 +19,7 @@ import {
 import ThemeToggle from "./ThemeToggle";
 import Dock from "./Dock";
 import { scrollToTarget } from "@/lib/scroll";
+import { genieIn, genieOut, setGenieOrigin } from "@/lib/genie";
 
 type NavItem = {
   id: string;
@@ -79,7 +80,6 @@ export default function Navbar() {
   const isProject = pathname.startsWith("/projects");
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [clicked, setClicked] = useState<NavItem | null>(null);
   const [hoveredRow, setHoveredRow] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [showDock, setShowDock] = useState(false);
@@ -89,6 +89,7 @@ export default function Navbar() {
   const upRun = useRef(0); // px scrolled up in the current upward run
   const downRun = useRef(0); // px scrolled down in the current downward run
   const busy = useRef(false);
+  const dockLockUntil = useRef(0); // keep the dock visible while a nav jump is in flight
   const pendingNav = useRef(false); // true when we are waiting for a real route change
 
   /* ── route-driven active state ── */
@@ -174,7 +175,9 @@ useEffect(() => {
       } else if (dy > 0) {
         upRun.current = 0;
         downRun.current += dy;
-        if (downRun.current > 10) setShowDock(false);
+        // a nav jump scrolls "down" too, but the page is pouring out of the
+        // dock icon right then, so the dock must stay put
+        if (downRun.current > 10 && performance.now() > dockLockUntil.current) setShowDock(false);
       }
       lastY.current = y;
     };
@@ -239,37 +242,45 @@ useEffect(() => {
   useEffect(() => {
     document.body.style.overflow = menuOpen ? "hidden" : "";
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && menuOpen && !clicked) setMenuOpen(false);
+      if (e.key === "Escape" && menuOpen) setMenuOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = "";
       window.removeEventListener("keydown", onKey);
     };
-  }, [menuOpen, clicked]);
+  }, [menuOpen]);
 
-  /* ── finish transition ONLY when pathname actually changes ── */
+  /* ── new route mounted: let the page pour out of the clicked icon ── */
   useEffect(() => {
-    if (!pendingNav.current || !clicked) return;
-
-    // Route has changed → finish the cover quickly
-    const t = window.setTimeout(() => {
-      setMenuOpen(false);
-      window.setTimeout(() => {
-        setClicked(null);
-        busy.current = false;
-        pendingNav.current = false;
-      }, 280);
-    }, 40);
-
-    return () => window.clearTimeout(t);
-  }, [pathname, clicked]);
+    if (!pendingNav.current) return;
+    pendingNav.current = false;
+    const hash = sessionStorage.getItem("nav-target");
+    const t0 = performance.now();
+    let raf = 0;
+    const play = () => {
+      // wait until a section target exists (home), then two frames for layout
+      const ready = !hash || hash === "#" || !!document.querySelector(hash);
+      if (!ready && performance.now() - t0 < 1500) {
+        raf = requestAnimationFrame(play);
+        return;
+      }
+      raf = requestAnimationFrame(() => {
+        raf = requestAnimationFrame(() => {
+          genieIn();
+          busy.current = false;
+        });
+      });
+    };
+    play();
+    return () => cancelAnimationFrame(raf);
+  }, [pathname]);
 
   /**
    * Ultra-snappy navigation
    */
 const go = useCallback(
-  (item: NavItem) => {
+  (item: NavItem, from?: Element | null) => {
     if (busy.current) return;
 
     // Already on that route
@@ -280,22 +291,24 @@ const go = useCallback(
     }
 
     busy.current = true;
-    setClicked(item);
-    setMenuOpen(true);
+    dockLockUntil.current = performance.now() + 1200;
+    setGenieOrigin(from);
+    setMenuOpen(false);
 
-    window.setTimeout(() => {
+    genieOut().then(() => {
       if (item.route) {
         // Going to /blog or /contact
         pendingNav.current = true;
         router.push(item.route);
       } else if (isHome) {
-        // Same page section
+        // Same page section: jump, then let it emerge from the click point
         lenisTo(item.target!, true);
-        setMenuOpen(false);
-        window.setTimeout(() => {
-          setClicked(null);
-          busy.current = false;
-        }, 320);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            genieIn();
+            busy.current = false;
+          }),
+        );
       } else {
         // Coming from Blog/Contact → Home section
         pendingNav.current = true;
@@ -308,7 +321,15 @@ const go = useCallback(
 
         router.push("/"); // always clean navigation
       }
-    }, 380);
+      // safety net: if the route never changes, don't leave the UI locked
+      window.setTimeout(() => {
+        if (pendingNav.current) {
+          pendingNav.current = false;
+          genieIn();
+          busy.current = false;
+        }
+      }, 4000);
+    });
   },
   [isHome, pathname, router],
 );
@@ -367,7 +388,7 @@ const go = useCallback(
                 return (
                   <button
                     key={n.id}
-                    onClick={() => go(n)}
+                    onClick={(e) => go(n, e.currentTarget)}
                     className={`hover-target group relative px-3.5 py-2 text-[13.5px] font-medium tracking-tight transition-colors duration-200 ${
                       active ? "text-fg" : "text-muted hover:text-fg"
                     }`}
@@ -413,9 +434,9 @@ const go = useCallback(
       <Dock
         visible={showDock}
         active={activeSection}
-        onGo={(id) => {
+        onGo={(id, from) => {
           const item = navItems.find((n) => n.id === id);
-          if (item) go(item);
+          if (item) go(item, from);
         }}
         onMenu={() => setMenuOpen(true)}
       />
@@ -432,7 +453,7 @@ const go = useCallback(
           >
             <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,var(--line)_1px,transparent_1px),linear-gradient(to_bottom,var(--line)_1px,transparent_1px)] bg-[size:3.5rem_3.5rem] opacity-40" />
 
-            {!clicked && (
+            {(
               <>
                 <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between px-5 py-5 sm:px-10">
                   <span className="eyebrow">Navigation</span>
@@ -465,7 +486,7 @@ const go = useCallback(
                           }}
                           onMouseEnter={() => setHoveredRow(n.id)}
                           onMouseLeave={() => setHoveredRow(null)}
-                          onClick={() => go(n)}
+                          onClick={(e) => go(n, e.currentTarget)}
                           className="hover-target group relative flex items-center justify-between border-b hairline py-3.5 text-left sm:py-4"
                         >
                           <div className="flex items-baseline gap-5 sm:gap-10">
@@ -506,50 +527,6 @@ const go = useCallback(
                   </div>
                 </div>
               </>
-            )}
-
-            {/* Transition Cover – ultra fast */}
-            {clicked && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.97 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 1.01 }}
-                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-bg"
-              >
-                <div className="hero-ambient absolute inset-0" />
-                <motion.div
-                  initial={{ opacity: 0, y: 16, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{
-                    delay: 0.06,
-                    duration: 0.28,
-                    ease: [0.16, 1, 0.3, 1],
-                  }}
-                  className="relative z-10 flex flex-col items-center"
-                >
-                  <span className="mb-5 flex h-16 w-16 items-center justify-center rounded-full border hairline bg-white/5">
-                    <clicked.icon
-                      size={28}
-                      strokeWidth={1.5}
-                      className="text-accent"
-                    />
-                  </span>
-                  <h2 className="px-6 text-center text-4xl font-semibold tracking-tight text-fg sm:text-6xl">
-                    {clicked.title}
-                  </h2>
-                  <motion.span
-                    initial={{ scaleX: 0 }}
-                    animate={{ scaleX: 1 }}
-                    transition={{
-                      delay: 0.14,
-                      duration: 0.32,
-                      ease: [0.22, 1, 0.36, 1],
-                    }}
-                    className="mt-5 h-[2px] w-14 origin-center rounded-full bg-accent sm:w-20"
-                  />
-                </motion.div>
-              </motion.div>
             )}
           </motion.div>
         )}

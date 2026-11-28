@@ -327,12 +327,6 @@ html:not([data-theme="dark"]) .cursor-ring[data-hover="1"] {
   box-shadow: inset 0 0 0 1px var(--line-strong), inset 0 1px 0 var(--dock-edge), 0 10px 22px -8px rgba(0,0,0,.35);
 }
 
-/* gliding highlight behind the active item */
-.dock-active {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--phosphor) 15%, transparent), color-mix(in srgb, var(--phosphor) 5%, transparent));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--phosphor) 28%, transparent);
-}
-
 /* raised Home orb: cut-out ring + scroll-progress ring + emerald core */
 .dock-orb-ring {
   background: var(--dock-ring);
