@@ -35,13 +35,17 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  colorScheme: 'light',
-  themeColor: '#fbfbfd',
+  colorScheme: 'light dark',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#fbfbfd' },
+    { media: '(prefers-color-scheme: dark)', color: '#03050c' },
+  ],
 };
 
-// Always start in light mode, whatever the device prefers. Dark only if the
-// visitor switched to it earlier in this browser session.
-const themeScript = `try{if(sessionStorage.getItem("theme")==="dark")document.documentElement.dataset.theme="dark"}catch(e){}`;
+// Theme = the device's preference (prefers-color-scheme). A manual toggle wins
+// for the rest of the browser session; otherwise the site also follows the
+// device live (e.g. auto dark at night). Runs before first paint: no flash.
+const themeScript = `(function(){try{var d=document.documentElement,m=matchMedia("(prefers-color-scheme: dark)");function set(x){d.dataset.theme=x?"dark":"light"}var s=null;try{s=sessionStorage.getItem("theme")}catch(e){}set(s?s==="dark":m.matches);var f=function(e){var t=null;try{t=sessionStorage.getItem("theme")}catch(x){}if(!t)set(e.matches)};m.addEventListener?m.addEventListener("change",f):m.addListener(f)}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

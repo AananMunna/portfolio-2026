@@ -86,6 +86,8 @@ export default function Navbar() {
   const [activeSection, setActiveSection] = useState("home");
 
   const lastY = useRef(0);
+  const upRun = useRef(0); // px scrolled up in the current upward run
+  const downRun = useRef(0); // px scrolled down in the current downward run
   const busy = useRef(false);
   const pendingNav = useRef(false); // true when we are waiting for a real route change
 
@@ -158,11 +160,22 @@ useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY;
       setScrolled(y > 70);
-      // Same rule on every route: the dock appears only while the user scrolls
-      // UP (heading back toward the top). Scrolling down / idle keeps it hidden.
-      if (y < 90) setShowDock(false);
-      else if (y < lastY.current - 1) setShowDock(true);
-      else if (y > lastY.current + 4) setShowDock(false);
+      // Same rule on every route. Intent-based with hysteresis so tiny scroll
+      // jitters (touch bounce, trackpad inertia) never make the dock flicker:
+      // it shows after a deliberate ~14px upward scroll, hides after ~10px down.
+      const dy = y - lastY.current;
+      if (y < 90) {
+        setShowDock(false);
+        upRun.current = downRun.current = 0;
+      } else if (dy < 0) {
+        downRun.current = 0;
+        upRun.current += -dy;
+        if (upRun.current > 14) setShowDock(true);
+      } else if (dy > 0) {
+        upRun.current = 0;
+        downRun.current += dy;
+        if (downRun.current > 10) setShowDock(false);
+      }
       lastY.current = y;
     };
     lastY.current = window.scrollY;

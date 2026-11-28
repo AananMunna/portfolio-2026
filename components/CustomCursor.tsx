@@ -79,13 +79,13 @@ export default function CustomCursor() {
       <div
         ref={dot}
         aria-hidden
-        className="pointer-events-none fixed left-0 top-0 z-[9999] h-1.5 w-1.5 rounded-full bg-white mix-blend-difference will-change-transform"
+        className="cursor-dot pointer-events-none fixed left-0 top-0 z-[9999] h-1.5 w-1.5 rounded-full will-change-transform"
         style={{ transform: 'translate3d(-100px,-100px,0)' }}
       />
       <div
         ref={ring}
         aria-hidden
-        className="cursor-ring pointer-events-none fixed left-0 top-0 z-[9998] h-9 w-9 rounded-full border-[1.5px] border-white/45 mix-blend-difference will-change-transform"
+        className="cursor-ring pointer-events-none fixed left-0 top-0 z-[9998] h-9 w-9 rounded-full will-change-transform"
         style={{ transform: 'translate3d(-100px,-100px,0)' }}
       />
     </>

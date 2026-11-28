@@ -264,9 +264,26 @@ html:not([data-theme="dark"]) .section-tint { background: var(--void3); }
 .caret { display:inline-block; width:.55ch; height:1.1em; vertical-align:-0.18em; background: var(--phosphor); animation: caret 1s step-end infinite; }
 
 
-/* custom cursor ring turns into a filled disc over clickable things */
-.cursor-ring { transition: background-color 0.15s ease, border-color 0.15s ease; }
+/* Custom cursor. Dark: white + difference blend (inverts whatever is underneath).
+   Light: Tailwind's `white` is remapped to ink there, so use explicit colours
+   instead of blending, otherwise the cursor vanishes on the pale canvas. */
+.cursor-dot { background: #fff; mix-blend-mode: difference; }
+.cursor-ring {
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  mix-blend-mode: difference;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
 .cursor-ring[data-hover="1"] { background: rgba(255, 255, 255, 0.95); border-color: transparent; }
+
+html:not([data-theme="dark"]) .cursor-dot { background: var(--text); mix-blend-mode: normal; }
+html:not([data-theme="dark"]) .cursor-ring {
+  border-color: color-mix(in srgb, var(--text) 55%, transparent);
+  mix-blend-mode: normal;
+}
+html:not([data-theme="dark"]) .cursor-ring[data-hover="1"] {
+  background: color-mix(in srgb, var(--phosphor) 16%, transparent);
+  border-color: var(--phosphor);
+}
 
 /* ───────────────────────── FLOATING DOCK ───────────────────────── */
 /* frosted pill tinted with the site's own surface colours */
