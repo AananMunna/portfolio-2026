@@ -127,20 +127,24 @@ const f5 = (n: number) => (Math.abs(n) < 1e-9 ? "0" : n.toFixed(5));
 export function quadTransform(q: Float64Array, o: number, w: number, h: number): string {
   const x0 = q[o], y0 = q[o + 1], x1 = q[o + 2], y1 = q[o + 3];
   const x2 = q[o + 4], y2 = q[o + 5], x3 = q[o + 6], y3 = q[o + 7];
-  if (Math.abs(y3 - y0) < 0.05) return "scale(0)"; // already inside the icon
+  // a strip already inside the icon keeps a hair of height, so the matrix stays
+  // invertible and the browser can interpolate between keyframes
+  const thin = Math.abs(y3 - y0) < 0.05 && Math.abs(y2 - y1) < 0.05;
+  const b2 = thin ? y1 + 0.05 : y2;
+  const b3 = thin ? y0 + 0.05 : y3;
   const sx = x0 - x1 + x2 - x3;
-  const sy = y0 - y1 + y2 - y3;
-  const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2;
+  const sy = y0 - y1 + b2 - b3;
+  const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - b2, dy2 = b3 - b2;
   const det = dx1 * dy2 - dx2 * dy1;
 
   let a: number, b: number, d: number, e: number, g = 0, hh = 0;
   if ((Math.abs(sx) < 1e-9 && Math.abs(sy) < 1e-9) || Math.abs(det) < 1e-9) {
-    a = x1 - x0; b = x3 - x0; d = y1 - y0; e = y3 - y0;
+    a = x1 - x0; b = x3 - x0; d = y1 - y0; e = b3 - y0;
   } else {
     g = (sx * dy2 - dx2 * sy) / det;
     hh = (dx1 * sy - sx * dy1) / det;
     a = x1 - x0 + g * x1; b = x3 - x0 + hh * x3;
-    d = y1 - y0 + g * y1; e = y3 - y0 + hh * y3;
+    d = y1 - y0 + g * y1; e = b3 - y0 + hh * b3;
   }
 
   // pure translation (page at rest) → plain integer-friendly translate, keeps text crisp

@@ -8,17 +8,19 @@
  *   await genieIn()     new page pours out of `from` (resolves when done)
  *
  * The visible part of the page is cloned into thin strips; each strip gets a
- * matrix3d that maps it onto the genie curve (see genieMath.ts). Behind it is a
- * desktop wallpaper, with a shadow and rim light following the silhouette, so
- * the shape is clearly visible. Hold Shift while clicking for slow motion.
+ * matrix3d that maps it onto the genie curve (see genieMath.ts). All keyframes
+ * are computed up front and played with the Web Animations API, so the browser
+ * can run them on the compositor, even while the next route is rendering.
+ * Touch devices get a lighter version: fewer strips, no silhouette shadow.
+ * Hold Shift while clicking for slow motion.
  */
 import { genieOutline, genieQuads, quadTransform, type GenieGeo } from "./genieMath";
 
 type Phase = "idle" | "out" | "blank" | "building" | "in";
 type Origin = { x: number; y: number; w: number };
 
-const OUT_MS = 560;
-const IN_MS = 640;
+const OUT_MS = 520;
+const IN_MS = 580;
 const SETTLE_MS = 70; // lets in-view animations of the new page start before it is cloned
 const OVERLAP = 1; // px, hides hairline seams between strips
 const Z = "45"; // under the navbar / dock (z-50) so they stay visible and clickable
@@ -35,6 +37,8 @@ let originEl: Element | null = null;
 let originCache: Origin | null = null;
 let nextEl: Element | null = null; // where the next page comes out of
 let nextCache: Origin | null = null;
+let anims: Animation[] = [];
+let lite = false;
 let shadow: SVGPathElement[] = [];
 let rim: SVGPathElement | null = null;
 let flip = false;
@@ -221,11 +225,12 @@ function emit(info: Info, a: number, b: number, isRoot = false): Node | null {
 
 /* ───────────────────────── strips ───────────────────────── */
 
+const isTouch = () => window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 768;
+
 function stripHeight(vh: number) {
   const nav = navigator as Navigator & { deviceMemory?: number };
   const weak = (nav.deviceMemory ?? 8) <= 4 || (navigator.hardwareConcurrency ?? 8) <= 4;
-  const touch = window.matchMedia("(pointer: coarse)").matches;
-  const target = weak ? 22 : touch ? 32 : 48; // number of strips
+  const target = lite ? (weak ? 14 : 18) : weak ? 24 : 44; // number of strips
   return Math.max(12, Math.ceil(vh / target));
 }
 
@@ -277,6 +282,8 @@ function build(reveal: boolean): boolean {
   if (!tree) return false;
 
   flip = readOrigin().y < H / 2;
+  lite = isTouch();
+  h.classList.toggle("genie-lite", lite);
   const sh = stripHeight(H);
   const N = Math.ceil(H / sh);
 
@@ -287,11 +294,12 @@ function build(reveal: boolean): boolean {
 
   const bg = pageBg();
   const frag = document.createDocumentFragment();
-  const [under, underPaths] = overlay("genie-shadow", 3);
-  const [over, overPaths] = overlay("genie-rim", 1);
-  shadow = underPaths;
-  rim = overPaths[0];
-  frag.appendChild(under);
+  // repainting a full-screen SVG every frame is too costly on phones
+  const under = lite ? null : overlay("genie-shadow", 3);
+  const over = lite ? null : overlay("genie-rim", 1);
+  shadow = under ? under[1] : [];
+  rim = over ? over[1][0] : null;
+  if (under) frag.appendChild(under[0]);
   for (let i = 0; i < N; i++) {
     const a = i * sh;
     const b = Math.min(H, a + sh);
@@ -320,7 +328,7 @@ function build(reveal: boolean): boolean {
     frag.appendChild(strip);
     layers[i] = strip;
   }
-  frag.appendChild(over);
+  if (over) frag.appendChild(over[0]);
 
   h.style.opacity = "";
   h.style.transition = "";
@@ -332,39 +340,75 @@ function build(reveal: boolean): boolean {
   return true;
 }
 
+function outline(p: number, g: GenieGeo) {
+  if (!rim) return;
+  const d = genieOutline(p, g);
+  for (const s of shadow) s.setAttribute("d", d);
+  rim.setAttribute("d", d);
+}
+
+/** static frame at progress p */
 function draw(p: number) {
   const n = layers.length;
   if (!n) return;
   const W = window.innerWidth;
-  const q = Math.min(1, Math.max(0, p));
   const g = geo();
-  genieQuads(q, g, vBuf, n, qBuf);
-  const d = genieOutline(q, g);
-  for (const s of shadow) s.setAttribute("d", d);
-  rim?.setAttribute("d", d);
+  genieQuads(p, g, vBuf, n, qBuf);
   for (let i = 0; i < n; i++) layers[i].style.transform = quadTransform(qBuf, i * 8, W, heights[i]);
+  outline(p, g);
 }
 
 /* ───────────────────────── timeline ───────────────────────── */
 
-function run(ms: number, frame: (t: number) => void, token: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const t0 = performance.now();
-    const tick = (now: number) => {
-      if (token !== seq) return resolve(false);
-      const t = Math.min(1, (now - t0) / (ms * slow));
-      frame(t);
-      if (t < 1) raf = requestAnimationFrame(tick);
-      else resolve(true);
-    };
-    raf = requestAnimationFrame(tick);
-  });
-}
-
 // gentle ease at both ends; the two genie phases carry the rest of the character
 const ease = (t: number) => 0.5 * t + 0.5 * t * t * (3 - 2 * t);
 
+/** play p from `a` to `b`; resolves false if something else took over */
+async function play(a: number, b: number, ms: number, token: number): Promise<boolean> {
+  const n = layers.length;
+  if (!n) return false;
+  const W = window.innerWidth;
+  const g = geo();
+  const duration = ms * slow;
+  // One exact keyframe per display frame (up to 120 Hz) and no tweening between
+  // them: browsers interpolate skewed matrix3d values badly and tear the strips.
+  const steps = Math.ceil(duration * 0.12);
+  const at = (t: number) => a + (b - a) * ease(t);
+  const keys: Keyframe[][] = Array.from({ length: n }, () => []);
+  for (let k = 0; k <= steps; k++) {
+    genieQuads(at(k / steps), g, vBuf, n, qBuf);
+    for (let i = 0; i < n; i++) keys[i].push({ transform: quadTransform(qBuf, i * 8, W, heights[i]), easing: "steps(1, end)" });
+  }
+
+  anims = layers.map((el, i) => el.animate(keys[i], { duration, easing: "linear", fill: "forwards" }));
+  const lead = anims[0];
+
+  // only desktop has a silhouette to keep in step with the strips
+  if (rim) {
+    const follow = () => {
+      if (token !== seq) return;
+      const t = Math.min(1, Number(lead.currentTime ?? 0) / duration);
+      outline(at(Math.floor(t * steps) / steps), g); // same step as the strips
+      if (t < 1) raf = requestAnimationFrame(follow);
+    };
+    follow();
+  }
+
+  // the timeout covers browsers that never settle `finished` (background tabs)
+  await Promise.race([lead.finished.catch(() => {}), sleep(duration + 250)]);
+  return token === seq;
+}
+
+/** stop painting the live page and the dock blur while the overlay hides them */
+function cover(on: boolean) {
+  document.documentElement.classList.toggle("genie-covered", on);
+}
+
 function dispose() {
+  cover(false);
+  document.documentElement.classList.remove("genie-running");
+  anims.forEach((a) => a.cancel());
+  anims = [];
   host?.remove();
   host?.replaceChildren();
   layers = [];
@@ -415,10 +459,11 @@ export async function genieOut(): Promise<void> {
   await frames(2); // let the strips rasterise before anything is hidden
   if (token !== seq) return;
   if (host) host.classList.add("genie-desktop");
+  document.documentElement.classList.add("genie-running");
+  cover(true);
 
-  outDone = run(OUT_MS, (t) => draw(ease(t)), token).then((finished) => {
-    if (finished && token === seq) {
-      draw(1);
+  outDone = play(0, 1, OUT_MS, token).then((finished) => {
+    if (finished) {
       phase = "blank";
       gulp();
     }
@@ -435,6 +480,7 @@ export async function genieIn(opts: { top?: boolean } = {}): Promise<void> {
   if (token !== seq) return;
 
   phase = "building";
+  cover(false); // the new page must be measurable and cloned as visible
   if (opts.top) window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   await frames(2);
   await sleep(SETTLE_MS);
@@ -453,11 +499,16 @@ export async function genieIn(opts: { top?: boolean } = {}): Promise<void> {
 
   draw(1);
   phase = "in";
-  const finished = await run(IN_MS, (t) => draw(1 - ease(t)), token);
-  if (!finished || token !== seq) return;
+  cover(true);
+  const finished = await play(1, 0, IN_MS, token);
+  if (!finished) return;
 
   // hand over to the identical live page with a very short cross-fade
   draw(0);
+  anims.forEach((a) => a.cancel());
+  anims = [];
+  cover(false);
+  document.documentElement.classList.remove("genie-running");
   const h = host;
   phase = "idle";
   if (h) {

@@ -193,7 +193,7 @@ export default function Navbar() {
    * loads underneath while that plays, then the new page pours out of it.
    */
   const go = useCallback(
-    async (item: NavItem, from?: Element | null) => {
+    async (item: NavItem, from?: Element | null, viaDock = false) => {
       if (busy.current) return;
       const target = item.route;
 
@@ -206,8 +206,23 @@ export default function Navbar() {
 
       busy.current = true;
       transitioning.current = true; // dock must not hide until the animation is over
-      if (from?.closest?.(".dock-glass")) setShowDock(true);
+      if (viaDock || from?.closest?.(".dock-glass")) setShowDock(true);
       setMenuOpen(false);
+
+      // picked from the full-screen menu: wait for it to fade and the dock to
+      // rise, then run the genie from the dock icons, not from the menu row
+      if (viaDock) {
+        router.prefetch(target);
+        await new Promise((r) => window.setTimeout(r, 300));
+        const bar = document.querySelector(".dock-glass");
+        // some icons are not in the phone dock: those use the Home orb
+        const iconFor = (id: string) =>
+          [id, "home"]
+            .map((key) => bar?.querySelector(`[data-nav-id="${key}"]`))
+            .find((el) => el && el.getBoundingClientRect().width > 0);
+        from = iconFor(item.id);
+      }
+
       // like a Mac: the page you leave minimises into its own nav item,
       // the next one comes out of the item you clicked
       const bar = from?.closest?.("[data-genie-bar]");
@@ -381,7 +396,7 @@ export default function Navbar() {
                           }}
                           onMouseEnter={() => setHoveredRow(n.id)}
                           onMouseLeave={() => setHoveredRow(null)}
-                          onClick={(e) => go(n, e.currentTarget)}
+                          onClick={() => go(n, null, true)}
                           className="hover-target group relative flex items-center justify-between border-b hairline py-3.5 text-left sm:py-4"
                         >
                           <div className="flex items-baseline gap-5 sm:gap-10">
