@@ -10,9 +10,9 @@ const EMAIL = "aananmunna420@gmail.com";
 // `id` matches the navbar item, so a click plays the same page-transition.
 const nav = [
   { id: "home", label: "Home", href: "/" },
-  { id: "experience", label: "Experience", href: "/#experience" },
-  { id: "skills", label: "Stack", href: "/#skills" },
-  { id: "work", label: "Projects", href: "/#work" },
+  { id: "experience", label: "Experience", href: "/experience" },
+  { id: "skills", label: "Stack", href: "/stack" },
+  { id: "work", label: "Projects", href: "/projects" },
   { id: "about", label: "About", href: "/about" },
   { id: "blog", label: "Blog", href: "/blog" },
   { id: "contact", label: "Contact", href: "/contact" },

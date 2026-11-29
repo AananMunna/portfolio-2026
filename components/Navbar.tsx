@@ -30,32 +30,31 @@ type NavItem = {
     strokeWidth?: number;
     className?: string;
   }>;
-  target?: string;
-  route?: string;
+  route: string;
 };
 
 export const navItems: NavItem[] = [
-  { id: "home", title: "Home", short: "Home", icon: Home, target: "body" },
+  { id: "home", title: "Home", short: "Home", icon: Home, route: "/" },
   {
     id: "experience",
     title: "Experience",
     short: "Work",
     icon: Briefcase,
-    target: "#experience",
+    route: "/experience",
   },
   {
     id: "skills",
     title: "Stack",
     short: "Stack",
     icon: Code2,
-    target: "#skills",
+    route: "/stack",
   },
   {
     id: "work",
     title: "Projects",
     short: "Projects",
     icon: FolderGit2,
-    target: "#work",
+    route: "/projects",
   },
   { id: "about", title: "About", short: "About", icon: User, route: "/about" },
   { id: "blog", title: "Blog", short: "Blog", icon: BookOpen, route: "/blog" },
@@ -76,108 +75,52 @@ const lenisTo = (target: string | number, immediate = false) => scrollToTarget(t
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const isHome = pathname === "/";
-  const isProject = pathname.startsWith("/projects");
+  const isProject = /^\/projects\/[^/]+/.test(pathname); // a single project page has its own header
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [hoveredRow, setHoveredRow] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [showDock, setShowDock] = useState(false);
-  const [activeSection, setActiveSection] = useState("home");
 
   const lastY = useRef(0);
   const upRun = useRef(0); // px scrolled up in the current upward run
   const downRun = useRef(0); // px scrolled down in the current downward run
   const busy = useRef(false);
-  const dockLockUntil = useRef(0); // keep the dock visible while a nav jump is in flight
+  const transitioning = useRef(false); // true from click until the new page has poured out
   const pendingNav = useRef(false); // true when we are waiting for a real route change
 
-  /* ── route-driven active state ── */
-  useEffect(() => {
-    if (pathname.startsWith("/blog")) setActiveSection("blog");
-    else if (pathname.startsWith("/about")) setActiveSection("about");
-    else if (pathname.startsWith("/projects")) setActiveSection("work");
-    else if (pathname.startsWith("/contact")) setActiveSection("contact");
-    else if (pathname === "/") {
-      // keep current section on home, only reset if coming from another page
-    } else {
-      setActiveSection("home");
-    }
-  }, [pathname]);
+  /* ── active item is simply the current route ── */
+  const activeSection = pathname.startsWith("/blog")
+    ? "blog"
+    : pathname.startsWith("/about")
+      ? "about"
+      : pathname.startsWith("/experience")
+        ? "experience"
+        : pathname.startsWith("/stack")
+          ? "skills"
+          : pathname.startsWith("/projects")
+            ? "work"
+            : pathname.startsWith("/contact")
+              ? "contact"
+              : "home";
 
-/* ── after navigation: wait for target, then keep aligned ── */
-useEffect(() => {
-  if (pathname !== "/") return;
-
-  const hash = sessionStorage.getItem("nav-target") || window.location.hash || null;
-  let stop = false;
-  let foundAt = 0;
-  const start = performance.now();
-
-  const onUser = () => { stop = true; };
-  const evs = ["wheel", "touchstart", "keydown"] as const;
-  evs.forEach((e) => window.addEventListener(e, onUser, { passive: true }));
-
-  const tick = () => {
-    if (stop) return;
-    const now = performance.now();
-
-    // plain Home → just go to top
-    if (!hash || hash === "#") {
-      lenisTo(0, true);
-      return;
-    }
-
-    const el = document.querySelector(hash);
-
-    // Home not mounted yet → keep waiting (max 5s)
-    if (!el) {
-      if (now - start < 5000) requestAnimationFrame(tick);
-      else lenisTo(0, true);
-      return;
-    }
-
-    if (!foundAt) foundAt = now;
-
-    // re-align if layout shifted
-    if (Math.abs(el.getBoundingClientRect().top) > 2) {
-      lenisTo(hash, true);
-    }
-
-    if (now - foundAt < 1200) requestAnimationFrame(tick);
-    else sessionStorage.removeItem("nav-target");
-  };
-
-  requestAnimationFrame(tick);
-
-  return () => {
-    stop = true;
-    evs.forEach((e) => window.removeEventListener(e, onUser));
-  };
-}, [pathname]);
-
-  /* ── scroll direction ── */
+  /* ── dock visibility ──
+     The dock is hidden ONLY by scrolling down. Any deliberate upward scroll
+     (also all the way back to the top) shows it, and it can never disappear
+     while a page transition is running. Hysteresis keeps touch jitter out. */
   useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY;
       setScrolled(y > 70);
-      // Same rule on every route. Intent-based with hysteresis so tiny scroll
-      // jitters (touch bounce, trackpad inertia) never make the dock flicker:
-      // it shows after a deliberate ~14px upward scroll, hides after ~10px down.
       const dy = y - lastY.current;
-      if (y < 90) {
-        setShowDock(false);
-        upRun.current = downRun.current = 0;
-      } else if (dy < 0) {
+      if (dy < 0) {
         downRun.current = 0;
         upRun.current += -dy;
         if (upRun.current > 14) setShowDock(true);
       } else if (dy > 0) {
         upRun.current = 0;
         downRun.current += dy;
-        // a nav jump scrolls "down" too, but the page is pouring out of the
-        // dock icon right then, so the dock must stay put
-        if (downRun.current > 10 && performance.now() > dockLockUntil.current) setShowDock(false);
+        if (downRun.current > 10 && !transitioning.current) setShowDock(false);
       }
       lastY.current = y;
     };
@@ -201,12 +144,12 @@ useEffect(() => {
     if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
     let byEdge = false;
     const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse" || window.scrollY < 90) return;
+      if (e.pointerType !== "mouse") return;
       const fromBottom = window.innerHeight - e.clientY;
       if (fromBottom < 56) {
         byEdge = true;
         setShowDock(true);
-      } else if (byEdge && fromBottom > 130) {
+      } else if (byEdge && fromBottom > 130 && !transitioning.current) {
         byEdge = false;
         setShowDock(false);
       }
@@ -214,29 +157,6 @@ useEffect(() => {
     window.addEventListener("pointermove", onMove, { passive: true });
     return () => window.removeEventListener("pointermove", onMove);
   }, []);
-
-  /* ── active section on home ── */
-  useEffect(() => {
-    if (!isHome) return;
-    const ids = ["experience", "skills", "work"];
-    const io = new IntersectionObserver(
-      (entries) =>
-        entries.forEach(
-          (e) => e.isIntersecting && setActiveSection(e.target.id),
-        ),
-      { rootMargin: "-35% 0px -55% 0px", threshold: 0 },
-    );
-    ids.forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) io.observe(el);
-    });
-    const top = () => window.scrollY < 160 && setActiveSection("home");
-    window.addEventListener("scroll", top, { passive: true });
-    return () => {
-      io.disconnect();
-      window.removeEventListener("scroll", top);
-    };
-  }, [isHome]);
 
   /* ── body scroll lock + ESC ── */
   useEffect(() => {
@@ -251,96 +171,66 @@ useEffect(() => {
     };
   }, [menuOpen]);
 
-  /* ── new route mounted: let the page pour out of the clicked icon ── */
+  const release = useCallback(() => {
+    busy.current = false;
+    transitioning.current = false;
+  }, []);
+
+  /* ── new route mounted: the page pours out of the clicked icon ── */
   useEffect(() => {
     if (!pendingNav.current) return;
     pendingNav.current = false;
-    const hash = sessionStorage.getItem("nav-target");
-    const t0 = performance.now();
-    let raf = 0;
-    const play = () => {
-      // wait until a section target exists (home), then two frames for layout
-      const ready = !hash || hash === "#" || !!document.querySelector(hash);
-      if (!ready && performance.now() - t0 < 1500) {
-        raf = requestAnimationFrame(play);
-        return;
-      }
+    let raf = requestAnimationFrame(() => {
       raf = requestAnimationFrame(() => {
-        raf = requestAnimationFrame(() => {
-          genieIn();
-          busy.current = false;
-        });
+        void genieIn({ top: true }).finally(release);
       });
-    };
-    play();
+    });
     return () => cancelAnimationFrame(raf);
-  }, [pathname]);
+  }, [pathname, release]);
 
   /**
-   * Ultra-snappy navigation
+   * Every nav item is a page. The old page is sucked into the icon, the route
+   * loads underneath while that plays, then the new page pours out of it.
    */
-const go = useCallback(
-  (item: NavItem, from?: Element | null) => {
-    if (busy.current) return;
+  const go = useCallback(
+    async (item: NavItem, from?: Element | null) => {
+      if (busy.current) return;
+      const target = item.route;
 
-    // Already on that route
-    if (item.route && pathname === item.route) {
-      setMenuOpen(false);
-      lenisTo(0);
-      return;
-    }
-
-    busy.current = true;
-    dockLockUntil.current = performance.now() + 1200;
-    setGenieOrigin(from);
-    setMenuOpen(false);
-
-    genieOut().then(() => {
-      if (item.route) {
-        // Going to /blog or /contact
-        pendingNav.current = true;
-        router.push(item.route);
-      } else if (isHome) {
-        // Same page section: jump, then let it emerge from the click point
-        lenisTo(item.target!, true);
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            genieIn();
-            busy.current = false;
-          }),
-        );
-      } else {
-        // Coming from Blog/Contact → Home section
-        pendingNav.current = true;
-
-        if (item.target && item.target !== "body") {
-          sessionStorage.setItem("nav-target", item.target); // "#work", "#about" etc.
-        } else {
-          sessionStorage.removeItem("nav-target");
-        }
-
-        router.push("/"); // always clean navigation
+      // already here: just glide back to the top, dock stays as it is
+      if (pathname === target) {
+        setMenuOpen(false);
+        lenisTo(0);
+        return;
       }
-      // safety net: if the route never changes, don't leave the UI locked
+
+      busy.current = true;
+      transitioning.current = true; // dock must not hide until the animation is over
+      if (from?.closest?.(".dock-glass")) setShowDock(true);
+      setMenuOpen(false);
+      setGenieOrigin(from);
+
+      try {
+        await genieOut();
+      } catch {}
+      pendingNav.current = true;
+      router.push(target, { scroll: false }); // genieIn() resets the scroll itself
+
+      // safety net: if the route never changes, never leave the UI locked
       window.setTimeout(() => {
         if (pendingNav.current) {
           pendingNav.current = false;
-          genieIn();
-          busy.current = false;
+          void genieIn({ top: true }).finally(release);
         }
-      }, 4000);
-    });
-  },
-  [isHome, pathname, router],
-);
+      }, 4500);
+    },
+    [pathname, router, release],
+  );
 
-  const logoClick = (e: React.MouseEvent) => {
-    if (isHome) {
-      e.preventDefault();
-      lenisTo(0);
-    } else {
-      sessionStorage.removeItem("nav-target");
-    }
+  const logoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    void go(navItems[0], e.currentTarget);
   };
 
   /* Footer (or anything else) can trigger the same animated navigation. */
