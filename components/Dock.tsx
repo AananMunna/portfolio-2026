@@ -140,6 +140,7 @@ const LEFT: Entry[] = [
 function Slot({
   mouseX,
   layout,
+  id,
   label,
   active,
   hop = true,
@@ -150,6 +151,7 @@ function Slot({
 }: {
   mouseX: MotionValue<number>;
   layout: Layout;
+  id?: string;
   label: string;
   active?: boolean;
   hop?: boolean;
@@ -195,6 +197,7 @@ function Slot({
       >
         <motion.div
           ref={tileRef}
+          data-nav-id={id}
           style={
             magnify
               ? { scale, y: lift, transformOrigin: "50% 100%", width: layout.tile, height: layout.tile }
@@ -254,6 +257,7 @@ function Orb({
       <motion.div animate={bounce} className="absolute bottom-[19px] left-1/2 -translate-x-1/2">
         <motion.button
           type="button"
+          data-nav-id="home"
           aria-label="Home"
           aria-current={active ? "page" : undefined}
           whileTap={{ scale: 0.9 }}
@@ -324,6 +328,7 @@ export default function Dock({
   const slot = (e: Entry) => (
     <Slot
       key={e.id}
+      id={e.id}
       mouseX={mouseX}
       layout={layout}
       label={e.label}
@@ -349,6 +354,7 @@ export default function Dock({
           {/* keyed so the magnification curves are rebuilt if the mode flips */}
           <div
             key={`${mode.wide}-${mode.fine}-${reduce}`}
+            data-genie-bar
             role="navigation"
             aria-label="Quick navigation"
             onPointerMove={(e) => {

@@ -19,7 +19,7 @@ import {
 import ThemeToggle from "./ThemeToggle";
 import Dock from "./Dock";
 import { scrollToTarget } from "@/lib/scroll";
-import { genieIn, genieOut, setGenieOrigin } from "@/lib/genie";
+import { genieIn, genieOut, setGenieOrigins } from "@/lib/genie";
 
 type NavItem = {
   id: string;
@@ -208,7 +208,11 @@ export default function Navbar() {
       transitioning.current = true; // dock must not hide until the animation is over
       if (from?.closest?.(".dock-glass")) setShowDock(true);
       setMenuOpen(false);
-      setGenieOrigin(from);
+      // like a Mac: the page you leave minimises into its own nav item,
+      // the next one comes out of the item you clicked
+      const bar = from?.closest?.("[data-genie-bar]");
+      const into = bar?.querySelector(`[data-nav-id="${activeSection}"]`);
+      setGenieOrigins(from, into);
 
       try {
         await genieOut();
@@ -224,7 +228,7 @@ export default function Navbar() {
         }
       }, 4500);
     },
-    [pathname, router, release],
+    [pathname, router, release, activeSection],
   );
 
   const logoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -270,7 +274,7 @@ export default function Navbar() {
             />
           </Link>
 
-          <div className="hidden items-center lg:flex">
+          <div data-genie-bar className="hidden items-center lg:flex">
             {navItems
               .filter((n) => n.id !== "home")
               .map((n) => {
@@ -278,6 +282,7 @@ export default function Navbar() {
                 return (
                   <button
                     key={n.id}
+                    data-nav-id={n.id}
                     onClick={(e) => go(n, e.currentTarget)}
                     className={`hover-target group relative px-3.5 py-2 text-[13.5px] font-medium tracking-tight transition-colors duration-200 ${
                       active ? "text-fg" : "text-muted hover:text-fg"

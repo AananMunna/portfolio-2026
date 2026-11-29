@@ -1,17 +1,20 @@
 /**
  * Geometry of the macOS "Genie" warp (pure maths, no DOM – easy to test).
  *
- * The page is cut into thin horizontal strips. Every strip is mapped onto a
- * *quad* whose corners sit exactly on the two genie curves (left and right
- * edge of the funnel), so the silhouette is continuous and the pixels inside
- * each strip get squeezed with a real perspective transform (matrix3d). That
- * is how the Mac does it: a mesh warp, not a scale.
+ * Like on the Mac, minimising has two overlapping movements:
+ *   1. CURVE  the two side edges bend into S-curves that end at the icon
+ *             (the top of the window stays full width, the bottom becomes a neck)
+ *   2. SLIDE  the window streams down *between those fixed curves* and is
+ *             swallowed by the icon
+ * The width of a pixel row depends only on where it currently is on screen,
+ * never on a global scale. That is what makes it read as a genie, not a zoom.
  *
- *   p = 0  page at rest        p = 1  fully sucked into the icon
+ *   p = 0  page at rest        p = 1  fully inside the icon
  *
  * Minimise plays p 0 → 1, open plays p 1 → 0 (the exact reverse).
- * If the icon is in the upper half of the screen (a top navbar link) the
- * whole thing is mirrored vertically so the page always flows the short way.
+ * The page is mapped as thin horizontal strips, each onto a quad whose corners
+ * sit on the curves. If the icon is in the upper half of the screen (the top
+ * navbar) everything is mirrored vertically.
  */
 
 export type GenieGeo = {
@@ -35,60 +38,84 @@ const smooth = (t: number) => {
 };
 const sine = (t: number) => (1 - Math.cos(Math.PI * clamp01(t))) / 2;
 
+const CURVE_END = 0.42; // the funnel is fully formed here
+const SLIDE_START = 0.26; // the window starts moving before that, so the two blend
+
+/** state of the funnel at progress p, in "icon is below" space */
+function frameAt(p: number, g: GenieGeo) {
+  const ty = Math.max(1, g.flip ? g.H - g.ty : g.ty);
+  const curve = sine(p / CURVE_END);
+  const s = clamp01((p - SLIDE_START) / (1 - SLIDE_START));
+  const slide = s * s * (1.6 - 0.6 * s); // accelerates into the icon
+  const neck = Math.min(g.W, Math.max(12, g.iconW * 0.72));
+  return {
+    ty,
+    curve,
+    top: ty * slide, // far edge of the window
+    height: lerp(g.H, ty, curve), // bottom reaches the icon, then stays constant
+    nl: g.tx - neck / 2,
+    nr: g.tx + neck / 2,
+  };
+}
+
+/** left / right edge of the funnel at height y */
+function edgesAt(y: number, f: ReturnType<typeof frameAt>, W: number): [number, number] {
+  const k = f.curve * sine(y / f.ty);
+  return [lerp(0, f.nl, k), lerp(W, f.nr, k)];
+}
+
 /**
  * `v` holds two numbers per strip: v0 (edge far from the icon) and v1 (edge
  * near the icon), both 0..1 along the page height measured away from the icon.
  * `out` receives 8 numbers per strip: TLx,TLy, TRx,TRy, BRx,BRy, BLx,BLy
  * (viewport px, always in real top-to-bottom orientation).
+ * A strip that is already inside the icon gets zero height.
  */
 export function genieQuads(p: number, g: GenieGeo, v: Float64Array, N: number, out: Float64Array): void {
   const { W, H, flip } = g;
-  const tyM = flip ? H - g.ty : g.ty; // icon y in "icon is below" space
-  const mm = Math.min(1, Math.max(0.015, (g.iconW * 0.78) / W)); // neck width as a fraction of the page
-
-  // lower edge reaches the icon first, upper edge follows later
-  const yB = lerp(H, tyM, sine(p / 0.6));
-  const yT = Math.min(lerp(0, tyM, smooth((p - 0.14) / 0.86)), yB);
-
-  const bend = sine(p / 0.55); // how far the funnel has formed
-  const close = smooth((p - 0.42) / 0.58); // final squeeze of the whole body into the icon
-
-  let xl = 0;
-  let xr = 0;
-  let yy = 0;
-  const edge = (t: number) => {
-    const s = bend * smooth(t); // S-curve along the page
-    const wf = (1 - (1 - mm) * s) * (1 - (1 - mm) * close);
-    const w = Math.max(W * wf, W * mm * 0.5);
-    const c = s + close - s * close; // 0 → keep x-centre, 1 → icon x-centre
-    const cx = lerp(W / 2, g.tx, c);
-    xl = cx - w / 2;
-    xr = cx + w / 2;
-    yy = lerp(yT, yB, t);
-  };
+  const f = frameAt(p, g);
+  const rest = p <= 0;
 
   for (let i = 0; i < N; i++) {
     const o = i * 8;
-    edge(v[i * 2]);
-    const fxl = xl,
-      fxr = xr,
-      fy = yy;
-    edge(v[i * 2 + 1]);
-    const nxl = xl,
-      nxr = xr,
-      ny = yy;
+    let fy = f.top + v[i * 2] * f.height;
+    let ny = f.top + v[i * 2 + 1] * f.height;
+    if (!rest) {
+      fy = Math.min(fy, f.ty); // swallowed by the icon
+      ny = Math.min(ny, f.ty);
+    }
+    const [fl, fr] = edgesAt(fy, f, W);
+    const [nl, nr] = edgesAt(ny, f, W);
     if (!flip) {
-      out[o] = fxl; out[o + 1] = fy; //   TL
-      out[o + 2] = fxr; out[o + 3] = fy; // TR
-      out[o + 4] = nxr; out[o + 5] = ny; // BR
-      out[o + 6] = nxl; out[o + 7] = ny; // BL
+      out[o] = fl; out[o + 1] = fy; //   TL
+      out[o + 2] = fr; out[o + 3] = fy; // TR
+      out[o + 4] = nr; out[o + 5] = ny; // BR
+      out[o + 6] = nl; out[o + 7] = ny; // BL
     } else {
-      out[o] = nxl; out[o + 1] = H - ny;
-      out[o + 2] = nxr; out[o + 3] = H - ny;
-      out[o + 4] = fxr; out[o + 5] = H - fy;
-      out[o + 6] = fxl; out[o + 7] = H - fy;
+      out[o] = nl; out[o + 1] = H - ny;
+      out[o + 2] = nr; out[o + 3] = H - ny;
+      out[o + 4] = fr; out[o + 5] = H - fy;
+      out[o + 6] = fl; out[o + 7] = H - fy;
     }
   }
+}
+
+/** SVG path of the visible window silhouette, used for its shadow and rim light */
+export function genieOutline(p: number, g: GenieGeo, steps = 32): string {
+  const f = frameAt(p, g);
+  const y0 = Math.min(f.top, f.ty);
+  const y1 = p <= 0 ? g.H : Math.min(f.top + f.height, f.ty);
+  if (y1 - y0 < 0.5) return "";
+  const left: string[] = [];
+  const right: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const y = lerp(y0, y1, i / steps);
+    const [l, r] = edgesAt(y, f, g.W);
+    const sy = (g.flip ? g.H - y : y).toFixed(1);
+    left.push(`${l.toFixed(1)} ${sy}`);
+    right.push(`${r.toFixed(1)} ${sy}`);
+  }
+  return `M${left.join("L")}L${right.reverse().join("L")}Z`;
 }
 
 const f5 = (n: number) => (Math.abs(n) < 1e-9 ? "0" : n.toFixed(5));
@@ -100,6 +127,7 @@ const f5 = (n: number) => (Math.abs(n) < 1e-9 ? "0" : n.toFixed(5));
 export function quadTransform(q: Float64Array, o: number, w: number, h: number): string {
   const x0 = q[o], y0 = q[o + 1], x1 = q[o + 2], y1 = q[o + 3];
   const x2 = q[o + 4], y2 = q[o + 5], x3 = q[o + 6], y3 = q[o + 7];
+  if (Math.abs(y3 - y0) < 0.05) return "scale(0)"; // already inside the icon
   const sx = x0 - x1 + x2 - x3;
   const sy = y0 - y1 + y2 - y3;
   const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2;

@@ -1,26 +1,24 @@
 /**
  * macOS "Genie" page transition – light, GPU-only.
  *
- *   setGenieOrigin(el)  the dock icon / nav link that was clicked
- *   await genieOut()    page is sucked into that icon (resolves once it started)
- *   (caller routes while the screen is covered)
- *   await genieIn()     new page pours out of the same icon (resolves when done)
+ *   setGenieOrigins(from, into)  `from`: nav item that was clicked,
+ *                                `into`: nav item of the page being left
+ *   await genieOut()    current page is minimised into `into` (resolves once it started)
+ *   (caller routes while the "desktop" is showing)
+ *   await genieIn()     new page pours out of `from` (resolves when done)
  *
- * No screenshots, no canvas. The visible part of the page is cloned (only what
- * is on screen) into ~24 thin strips; each strip gets a matrix3d that maps it
- * onto the genie curve. After the first frame the animation is only transform
- * updates on composited layers, so it stays smooth on phones. The origin is
- * read live from the icon every frame, so the page always enters and leaves
- * exactly through the icon, wherever it is at that moment.
- * Hold Shift while clicking for slow motion, like on a Mac.
+ * The visible part of the page is cloned into thin strips; each strip gets a
+ * matrix3d that maps it onto the genie curve (see genieMath.ts). Behind it is a
+ * desktop wallpaper, with a shadow and rim light following the silhouette, so
+ * the shape is clearly visible. Hold Shift while clicking for slow motion.
  */
-import { genieQuads, quadTransform, type GenieGeo } from "./genieMath";
+import { genieOutline, genieQuads, quadTransform, type GenieGeo } from "./genieMath";
 
 type Phase = "idle" | "out" | "blank" | "building" | "in";
 type Origin = { x: number; y: number; w: number };
 
-const OUT_MS = 440;
-const IN_MS = 580;
+const OUT_MS = 560;
+const IN_MS = 640;
 const SETTLE_MS = 70; // lets in-view animations of the new page start before it is cloned
 const OVERLAP = 1; // px, hides hairline seams between strips
 const Z = "45"; // under the navbar / dock (z-50) so they stay visible and clickable
@@ -35,6 +33,10 @@ let outDone: Promise<void> = Promise.resolve();
 
 let originEl: Element | null = null;
 let originCache: Origin | null = null;
+let nextEl: Element | null = null; // where the next page comes out of
+let nextCache: Origin | null = null;
+let shadow: SVGPathElement[] = [];
+let rim: SVGPathElement | null = null;
 let flip = false;
 
 let host: HTMLDivElement | null = null;
@@ -62,10 +64,17 @@ function readOrigin(): Origin {
   return originCache ?? { x: window.innerWidth / 2, y: window.innerHeight - 44, w: 44 };
 }
 
-export function setGenieOrigin(from?: Element | null) {
+export function setGenieOrigins(from?: Element | null, into?: Element | null) {
+  // read `from` now: a menu row is gone by the time the new page opens
   originEl = from ?? null;
   originCache = null;
-  readOrigin();
+  nextCache = readOrigin();
+  nextEl = from ?? null;
+  if (into && into.getBoundingClientRect().width > 0) {
+    originEl = into;
+    originCache = null;
+    readOrigin();
+  }
 }
 
 function geo(): GenieGeo {
@@ -75,7 +84,7 @@ function geo(): GenieGeo {
     H: window.innerHeight,
     tx: o.x,
     ty: o.y,
-    iconW: Math.min(72, Math.max(28, o.w)),
+    iconW: Math.min(96, Math.max(28, o.w)),
     flip,
   };
 }
@@ -216,8 +225,8 @@ function stripHeight(vh: number) {
   const nav = navigator as Navigator & { deviceMemory?: number };
   const weak = (nav.deviceMemory ?? 8) <= 4 || (navigator.hardwareConcurrency ?? 8) <= 4;
   const touch = window.matchMedia("(pointer: coarse)").matches;
-  const target = weak ? 16 : touch ? 24 : 36; // number of strips
-  return Math.max(14, Math.ceil(vh / target));
+  const target = weak ? 22 : touch ? 32 : 48; // number of strips
+  return Math.max(12, Math.ceil(vh / target));
 }
 
 function ensureHost() {
@@ -233,7 +242,7 @@ function ensureHost() {
     pointerEvents: "auto",
     touchAction: "none",
     contain: "strict",
-    background: "transparent",
+    isolation: "isolate",
   });
   const block = (e: Event) => e.preventDefault();
   h.addEventListener("wheel", block, { passive: false });
@@ -245,6 +254,15 @@ function ensureHost() {
 function pageBg() {
   const c = getComputedStyle(document.body).backgroundColor;
   return !c || c === "rgba(0, 0, 0, 0)" || c === "transparent" ? "#ffffff" : c;
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+
+function overlay(cls: string, paths: number): [SVGSVGElement, SVGPathElement[]] {
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("class", cls);
+  const list = Array.from({ length: paths }, () => svg.appendChild(document.createElementNS(SVG, "path")));
+  return [svg, list];
 }
 
 function build(reveal: boolean): boolean {
@@ -267,7 +285,13 @@ function build(reveal: boolean): boolean {
   heights = new Array(N);
   layers = new Array(N);
 
+  const bg = pageBg();
   const frag = document.createDocumentFragment();
+  const [under, underPaths] = overlay("genie-shadow", 3);
+  const [over, overPaths] = overlay("genie-rim", 1);
+  shadow = underPaths;
+  rim = overPaths[0];
+  frag.appendChild(under);
   for (let i = 0; i < N; i++) {
     const a = i * sh;
     const b = Math.min(H, a + sh);
@@ -288,7 +312,7 @@ function build(reveal: boolean): boolean {
 
     const strip = document.createElement("div");
     strip.style.cssText =
-      `position:absolute;left:0;top:0;width:${W}px;height:${heights[i]}px;overflow:hidden;` +
+      `position:absolute;left:0;top:0;width:${W}px;height:${heights[i]}px;overflow:hidden;background:${bg};` +
       `transform-origin:0 0;will-change:transform;contain:layout paint style;backface-visibility:hidden`;
     const inner = emit(tree, top - 2, bot + 2, true) as HTMLElement;
     inner.style.cssText += `;position:absolute;margin:0;left:${rr.left}px;top:${rr.top - top}px;width:${rr.width}px`;
@@ -296,11 +320,12 @@ function build(reveal: boolean): boolean {
     frag.appendChild(strip);
     layers[i] = strip;
   }
+  frag.appendChild(over);
 
   h.style.opacity = "";
   h.style.transition = "";
   h.style.pointerEvents = "auto";
-  if (!reveal) h.style.background = "transparent"; // page shows through until the strips are painted
+  if (!reveal) h.classList.remove("genie-desktop"); // page shows through until the strips are painted
   h.classList.toggle("genie-reveal", reveal);
   h.replaceChildren(frag);
   if (!h.isConnected) document.body.appendChild(h);
@@ -311,7 +336,12 @@ function draw(p: number) {
   const n = layers.length;
   if (!n) return;
   const W = window.innerWidth;
-  genieQuads(Math.min(0.9995, Math.max(0, p)), geo(), vBuf, n, qBuf);
+  const q = Math.min(1, Math.max(0, p));
+  const g = geo();
+  genieQuads(q, g, vBuf, n, qBuf);
+  const d = genieOutline(q, g);
+  for (const s of shadow) s.setAttribute("d", d);
+  rim?.setAttribute("d", d);
   for (let i = 0; i < n; i++) layers[i].style.transform = quadTransform(qBuf, i * 8, W, heights[i]);
 }
 
@@ -331,10 +361,8 @@ function run(ms: number, frame: (t: number) => void, token: number): Promise<boo
   });
 }
 
-// out: the neck forms slowly, then the page accelerates into the icon
-const easeIn = (t: number) => 0.55 * t * t * t + 0.45 * t * t;
-// in: the page pours out fast, then settles softly
-const easeOut = (t: number) => 1 - Math.pow(1 - t, 2.6);
+// gentle ease at both ends; the two genie phases carry the rest of the character
+const ease = (t: number) => 0.5 * t + 0.5 * t * t * (3 - 2 * t);
 
 function dispose() {
   host?.remove();
@@ -386,9 +414,9 @@ export async function genieOut(): Promise<void> {
   draw(0); // identical to the live page, painted on top of it
   await frames(2); // let the strips rasterise before anything is hidden
   if (token !== seq) return;
-  if (host) host.style.background = pageBg();
+  if (host) host.classList.add("genie-desktop");
 
-  outDone = run(OUT_MS, (t) => draw(easeIn(t)), token).then((finished) => {
+  outDone = run(OUT_MS, (t) => draw(ease(t)), token).then((finished) => {
     if (finished && token === seq) {
       draw(1);
       phase = "blank";
@@ -412,6 +440,9 @@ export async function genieIn(opts: { top?: boolean } = {}): Promise<void> {
   await sleep(SETTLE_MS);
   if (token !== seq) return;
 
+  originEl = nextEl;
+  originCache = nextCache;
+
   let ok = false;
   try {
     ok = build(true);
@@ -420,10 +451,9 @@ export async function genieIn(opts: { top?: boolean } = {}): Promise<void> {
   }
   if (!ok) return abort();
 
-  if (host) host.style.background = pageBg();
   draw(1);
   phase = "in";
-  const finished = await run(IN_MS, (t) => draw(1 - easeOut(t)), token);
+  const finished = await run(IN_MS, (t) => draw(1 - ease(t)), token);
   if (!finished || token !== seq) return;
 
   // hand over to the identical live page with a very short cross-fade
