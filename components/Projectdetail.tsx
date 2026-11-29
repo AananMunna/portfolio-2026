@@ -277,7 +277,7 @@ export default function ProjectDetail({
           <header className="sticky top-0 z-30 border-b border-fg/10 bg-bg/75 backdrop-blur-xl">
             <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-5 sm:px-8">
               <Link
-                href="/#work"
+                href="/projects"
                 onClick={backToWork}
                 className="hover-target group flex items-center gap-2 text-xs font-medium uppercase tracking-[0.14em] text-muted transition hover:text-fg"
               >
@@ -330,7 +330,7 @@ export default function ProjectDetail({
                   </span>
                 )}
                 <Link
-                  href="/#work"
+                  href="/projects"
                   onClick={backToWork}
                   className="hover-target group ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-fg/5 text-fg transition hover:bg-fg hover:text-bg"
                   aria-label="Back to all works"
@@ -354,7 +354,7 @@ export default function ProjectDetail({
                 className="mb-8 flex items-center gap-2 text-xs text-muted sm:mb-12"
               >
                 <Link
-                  href="/#work"
+                  href="/projects"
                   onClick={backToWork}
                   className="hover-target transition hover:text-fg"
                 >

@@ -19,6 +19,7 @@ import {
 import ThemeToggle from "./ThemeToggle";
 import Dock from "./Dock";
 import { scrollToTarget } from "@/lib/scroll";
+import { genieIn, genieOut, setGenieOrigins } from "@/lib/genie";
 
 type NavItem = {
   id: string;
@@ -29,32 +30,31 @@ type NavItem = {
     strokeWidth?: number;
     className?: string;
   }>;
-  target?: string;
-  route?: string;
+  route: string;
 };
 
 export const navItems: NavItem[] = [
-  { id: "home", title: "Home", short: "Home", icon: Home, target: "body" },
+  { id: "home", title: "Home", short: "Home", icon: Home, route: "/" },
   {
     id: "experience",
     title: "Experience",
     short: "Work",
     icon: Briefcase,
-    target: "#experience",
+    route: "/experience",
   },
   {
     id: "skills",
     title: "Stack",
     short: "Stack",
     icon: Code2,
-    target: "#skills",
+    route: "/stack",
   },
   {
     id: "work",
     title: "Projects",
     short: "Projects",
     icon: FolderGit2,
-    target: "#work",
+    route: "/projects",
   },
   { id: "about", title: "About", short: "About", icon: User, route: "/about" },
   { id: "blog", title: "Blog", short: "Blog", icon: BookOpen, route: "/blog" },
@@ -75,94 +75,53 @@ const lenisTo = (target: string | number, immediate = false) => scrollToTarget(t
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const isHome = pathname === "/";
-  const isProject = pathname.startsWith("/projects");
+  const isProject = /^\/projects\/[^/]+/.test(pathname); // a single project page has its own header
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [clicked, setClicked] = useState<NavItem | null>(null);
   const [hoveredRow, setHoveredRow] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [showDock, setShowDock] = useState(false);
-  const [activeSection, setActiveSection] = useState("home");
 
   const lastY = useRef(0);
+  const upRun = useRef(0); // px scrolled up in the current upward run
+  const downRun = useRef(0); // px scrolled down in the current downward run
   const busy = useRef(false);
+  const transitioning = useRef(false); // true from click until the new page has poured out
   const pendingNav = useRef(false); // true when we are waiting for a real route change
 
-  /* ── route-driven active state ── */
-  useEffect(() => {
-    if (pathname.startsWith("/blog")) setActiveSection("blog");
-    else if (pathname.startsWith("/about")) setActiveSection("about");
-    else if (pathname.startsWith("/projects")) setActiveSection("work");
-    else if (pathname.startsWith("/contact")) setActiveSection("contact");
-    else if (pathname === "/") {
-      // keep current section on home, only reset if coming from another page
-    } else {
-      setActiveSection("home");
-    }
-  }, [pathname]);
+  /* ── active item is simply the current route ── */
+  const activeSection = pathname.startsWith("/blog")
+    ? "blog"
+    : pathname.startsWith("/about")
+      ? "about"
+      : pathname.startsWith("/experience")
+        ? "experience"
+        : pathname.startsWith("/stack")
+          ? "skills"
+          : pathname.startsWith("/projects")
+            ? "work"
+            : pathname.startsWith("/contact")
+              ? "contact"
+              : "home";
 
-/* ── after navigation: wait for target, then keep aligned ── */
-useEffect(() => {
-  if (pathname !== "/") return;
-
-  const hash = sessionStorage.getItem("nav-target") || window.location.hash || null;
-  let stop = false;
-  let foundAt = 0;
-  const start = performance.now();
-
-  const onUser = () => { stop = true; };
-  const evs = ["wheel", "touchstart", "keydown"] as const;
-  evs.forEach((e) => window.addEventListener(e, onUser, { passive: true }));
-
-  const tick = () => {
-    if (stop) return;
-    const now = performance.now();
-
-    // plain Home → just go to top
-    if (!hash || hash === "#") {
-      lenisTo(0, true);
-      return;
-    }
-
-    const el = document.querySelector(hash);
-
-    // Home not mounted yet → keep waiting (max 5s)
-    if (!el) {
-      if (now - start < 5000) requestAnimationFrame(tick);
-      else lenisTo(0, true);
-      return;
-    }
-
-    if (!foundAt) foundAt = now;
-
-    // re-align if layout shifted
-    if (Math.abs(el.getBoundingClientRect().top) > 2) {
-      lenisTo(hash, true);
-    }
-
-    if (now - foundAt < 1200) requestAnimationFrame(tick);
-    else sessionStorage.removeItem("nav-target");
-  };
-
-  requestAnimationFrame(tick);
-
-  return () => {
-    stop = true;
-    evs.forEach((e) => window.removeEventListener(e, onUser));
-  };
-}, [pathname]);
-
-  /* ── scroll direction ── */
+  /* ── dock visibility ──
+     The dock is hidden ONLY by scrolling down. Any deliberate upward scroll
+     (also all the way back to the top) shows it, and it can never disappear
+     while a page transition is running. Hysteresis keeps touch jitter out. */
   useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY;
       setScrolled(y > 70);
-      // Same rule on every route: the dock appears only while the user scrolls
-      // UP (heading back toward the top). Scrolling down / idle keeps it hidden.
-      if (y < 90) setShowDock(false);
-      else if (y < lastY.current - 1) setShowDock(true);
-      else if (y > lastY.current + 4) setShowDock(false);
+      const dy = y - lastY.current;
+      if (dy < 0) {
+        downRun.current = 0;
+        upRun.current += -dy;
+        if (upRun.current > 14) setShowDock(true);
+      } else if (dy > 0) {
+        upRun.current = 0;
+        downRun.current += dy;
+        if (downRun.current > 10 && !transitioning.current) setShowDock(false);
+      }
       lastY.current = y;
     };
     lastY.current = window.scrollY;
@@ -180,114 +139,117 @@ useEffect(() => {
     return () => window.removeEventListener("scroll", throttled);
   }, [pathname]);
 
-  /* ── active section on home ── */
+  /* ── macOS-style auto-hide: nudge the pointer to the bottom edge to bring the dock back ── */
   useEffect(() => {
-    if (!isHome) return;
-    const ids = ["experience", "skills", "work"];
-    const io = new IntersectionObserver(
-      (entries) =>
-        entries.forEach(
-          (e) => e.isIntersecting && setActiveSection(e.target.id),
-        ),
-      { rootMargin: "-35% 0px -55% 0px", threshold: 0 },
-    );
-    ids.forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) io.observe(el);
-    });
-    const top = () => window.scrollY < 160 && setActiveSection("home");
-    window.addEventListener("scroll", top, { passive: true });
-    return () => {
-      io.disconnect();
-      window.removeEventListener("scroll", top);
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    let byEdge = false;
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const fromBottom = window.innerHeight - e.clientY;
+      if (fromBottom < 56) {
+        byEdge = true;
+        setShowDock(true);
+      } else if (byEdge && fromBottom > 130 && !transitioning.current) {
+        byEdge = false;
+        setShowDock(false);
+      }
     };
-  }, [isHome]);
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => window.removeEventListener("pointermove", onMove);
+  }, []);
 
   /* ── body scroll lock + ESC ── */
   useEffect(() => {
     document.body.style.overflow = menuOpen ? "hidden" : "";
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && menuOpen && !clicked) setMenuOpen(false);
+      if (e.key === "Escape" && menuOpen) setMenuOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = "";
       window.removeEventListener("keydown", onKey);
     };
-  }, [menuOpen, clicked]);
+  }, [menuOpen]);
 
-  /* ── finish transition ONLY when pathname actually changes ── */
+  const release = useCallback(() => {
+    busy.current = false;
+    transitioning.current = false;
+  }, []);
+
+  /* ── new route mounted: the page pours out of the clicked icon ── */
   useEffect(() => {
-    if (!pendingNav.current || !clicked) return;
-
-    // Route has changed → finish the cover quickly
-    const t = window.setTimeout(() => {
-      setMenuOpen(false);
-      window.setTimeout(() => {
-        setClicked(null);
-        busy.current = false;
-        pendingNav.current = false;
-      }, 280);
-    }, 40);
-
-    return () => window.clearTimeout(t);
-  }, [pathname, clicked]);
+    if (!pendingNav.current) return;
+    pendingNav.current = false;
+    let raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(() => {
+        void genieIn({ top: true }).finally(release);
+      });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [pathname, release]);
 
   /**
-   * Ultra-snappy navigation
+   * Every nav item is a page. The old page is sucked into the icon, the route
+   * loads underneath while that plays, then the new page pours out of it.
    */
-const go = useCallback(
-  (item: NavItem) => {
-    if (busy.current) return;
+  const go = useCallback(
+    async (item: NavItem, from?: Element | null, viaDock = false) => {
+      if (busy.current) return;
+      const target = item.route;
 
-    // Already on that route
-    if (item.route && pathname === item.route) {
-      setMenuOpen(false);
-      lenisTo(0);
-      return;
-    }
-
-    busy.current = true;
-    setClicked(item);
-    setMenuOpen(true);
-
-    window.setTimeout(() => {
-      if (item.route) {
-        // Going to /blog or /contact
-        pendingNav.current = true;
-        router.push(item.route);
-      } else if (isHome) {
-        // Same page section
-        lenisTo(item.target!, true);
+      // already here: just glide back to the top, dock stays as it is
+      if (pathname === target) {
         setMenuOpen(false);
-        window.setTimeout(() => {
-          setClicked(null);
-          busy.current = false;
-        }, 320);
-      } else {
-        // Coming from Blog/Contact → Home section
-        pendingNav.current = true;
-
-        if (item.target && item.target !== "body") {
-          sessionStorage.setItem("nav-target", item.target); // "#work", "#about" etc.
-        } else {
-          sessionStorage.removeItem("nav-target");
-        }
-
-        router.push("/"); // always clean navigation
+        lenisTo(0);
+        return;
       }
-    }, 380);
-  },
-  [isHome, pathname, router],
-);
 
-  const logoClick = (e: React.MouseEvent) => {
-    if (isHome) {
-      e.preventDefault();
-      lenisTo(0);
-    } else {
-      sessionStorage.removeItem("nav-target");
-    }
+      busy.current = true;
+      transitioning.current = true; // dock must not hide until the animation is over
+      if (viaDock || from?.closest?.(".dock-glass")) setShowDock(true);
+      setMenuOpen(false);
+
+      // picked from the menu or the footer: wait for the dock to rise (and the
+      // menu to fade), then run the genie from the dock icons, not from the link
+      if (viaDock) {
+        router.prefetch(target);
+        await new Promise((r) => window.setTimeout(r, 300));
+        const bar = document.querySelector(".dock-glass");
+        // some icons are not in the phone dock: those use the Home orb
+        const iconFor = (id: string) =>
+          [id, "home"]
+            .map((key) => bar?.querySelector(`[data-nav-id="${key}"]`))
+            .find((el) => el && el.getBoundingClientRect().width > 0);
+        from = iconFor(item.id);
+      }
+
+      // like a Mac: the page you leave minimises into its own nav item,
+      // the next one comes out of the item you clicked
+      const bar = from?.closest?.("[data-genie-bar]");
+      const into = bar?.querySelector(`[data-nav-id="${activeSection}"]`);
+      setGenieOrigins(from, into);
+
+      try {
+        await genieOut();
+      } catch {}
+      pendingNav.current = true;
+      router.push(target, { scroll: false }); // genieIn() resets the scroll itself
+
+      // safety net: if the route never changes, never leave the UI locked
+      window.setTimeout(() => {
+        if (pendingNav.current) {
+          pendingNav.current = false;
+          void genieIn({ top: true }).finally(release);
+        }
+      }, 4500);
+    },
+    [pathname, router, release, activeSection],
+  );
+
+  const logoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    void go(navItems[0], e.currentTarget);
   };
 
   /* Footer (or anything else) can trigger the same animated navigation. */
@@ -295,7 +257,7 @@ const go = useCallback(
     const onNav = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
       const item = navItems.find((n) => n.id === id);
-      if (item) go(item);
+      if (item) go(item, null, true); // same dock launch as the menu
     };
     window.addEventListener("nav-go", onNav);
     return () => window.removeEventListener("nav-go", onNav);
@@ -327,7 +289,7 @@ const go = useCallback(
             />
           </Link>
 
-          <div className="hidden items-center lg:flex">
+          <div data-genie-bar className="hidden items-center lg:flex">
             {navItems
               .filter((n) => n.id !== "home")
               .map((n) => {
@@ -335,7 +297,8 @@ const go = useCallback(
                 return (
                   <button
                     key={n.id}
-                    onClick={() => go(n)}
+                    data-nav-id={n.id}
+                    onClick={(e) => go(n, e.currentTarget)}
                     className={`hover-target group relative px-3.5 py-2 text-[13.5px] font-medium tracking-tight transition-colors duration-200 ${
                       active ? "text-fg" : "text-muted hover:text-fg"
                     }`}
@@ -381,9 +344,9 @@ const go = useCallback(
       <Dock
         visible={showDock}
         active={activeSection}
-        onGo={(id) => {
+        onGo={(id, from) => {
           const item = navItems.find((n) => n.id === id);
-          if (item) go(item);
+          if (item) go(item, from);
         }}
         onMenu={() => setMenuOpen(true)}
       />
@@ -400,7 +363,7 @@ const go = useCallback(
           >
             <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,var(--line)_1px,transparent_1px),linear-gradient(to_bottom,var(--line)_1px,transparent_1px)] bg-[size:3.5rem_3.5rem] opacity-40" />
 
-            {!clicked && (
+            {(
               <>
                 <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between px-5 py-5 sm:px-10">
                   <span className="eyebrow">Navigation</span>
@@ -433,7 +396,7 @@ const go = useCallback(
                           }}
                           onMouseEnter={() => setHoveredRow(n.id)}
                           onMouseLeave={() => setHoveredRow(null)}
-                          onClick={() => go(n)}
+                          onClick={() => go(n, null, true)}
                           className="hover-target group relative flex items-center justify-between border-b hairline py-3.5 text-left sm:py-4"
                         >
                           <div className="flex items-baseline gap-5 sm:gap-10">
@@ -474,50 +437,6 @@ const go = useCallback(
                   </div>
                 </div>
               </>
-            )}
-
-            {/* Transition Cover – ultra fast */}
-            {clicked && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.97 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 1.01 }}
-                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                className="fixed inset-0 z-[200] flex flex-col items-center justify-center bg-bg"
-              >
-                <div className="hero-ambient absolute inset-0" />
-                <motion.div
-                  initial={{ opacity: 0, y: 16, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{
-                    delay: 0.06,
-                    duration: 0.28,
-                    ease: [0.16, 1, 0.3, 1],
-                  }}
-                  className="relative z-10 flex flex-col items-center"
-                >
-                  <span className="mb-5 flex h-16 w-16 items-center justify-center rounded-full border hairline bg-white/5">
-                    <clicked.icon
-                      size={28}
-                      strokeWidth={1.5}
-                      className="text-accent"
-                    />
-                  </span>
-                  <h2 className="px-6 text-center text-4xl font-semibold tracking-tight text-fg sm:text-6xl">
-                    {clicked.title}
-                  </h2>
-                  <motion.span
-                    initial={{ scaleX: 0 }}
-                    animate={{ scaleX: 1 }}
-                    transition={{
-                      delay: 0.14,
-                      duration: 0.32,
-                      ease: [0.22, 1, 0.36, 1],
-                    }}
-                    className="mt-5 h-[2px] w-14 origin-center rounded-full bg-accent sm:w-20"
-                  />
-                </motion.div>
-              </motion.div>
             )}
           </motion.div>
         )}
