@@ -209,8 +209,8 @@ export default function Navbar() {
       if (viaDock || from?.closest?.(".dock-glass")) setShowDock(true);
       setMenuOpen(false);
 
-      // picked from the full-screen menu: wait for it to fade and the dock to
-      // rise, then run the genie from the dock icons, not from the menu row
+      // picked from the menu or the footer: wait for the dock to rise (and the
+      // menu to fade), then run the genie from the dock icons, not from the link
       if (viaDock) {
         router.prefetch(target);
         await new Promise((r) => window.setTimeout(r, 300));
@@ -257,7 +257,7 @@ export default function Navbar() {
     const onNav = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
       const item = navItems.find((n) => n.id === id);
-      if (item) go(item);
+      if (item) go(item, null, true); // same dock launch as the menu
     };
     window.addEventListener("nav-go", onNav);
     return () => window.removeEventListener("nav-go", onNav);
