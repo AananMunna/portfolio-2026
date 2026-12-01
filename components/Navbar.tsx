@@ -88,6 +88,7 @@ export default function Navbar() {
   const busy = useRef(false);
   const transitioning = useRef(false); // true from click until the new page has poured out
   const pendingNav = useRef(false); // true when we are waiting for a real route change
+  const safety = useRef(0); // timer that unlocks the UI if a route never changes
 
   /* ── active item is simply the current route ── */
   const activeSection = pathname.startsWith("/blog")
@@ -158,6 +159,47 @@ export default function Navbar() {
     return () => window.removeEventListener("pointermove", onMove);
   }, []);
 
+  /* ── load every page ahead of time, so a click only has to render it ──
+     Nav items are buttons, not links, so Next.js does not prefetch them itself.
+     All pages are fetched once the browser is idle, and again (a no-op while
+     still cached) as soon as a nav item is hovered or touched. */
+  useEffect(() => {
+    const net = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } })
+      .connection;
+    const frugal = !!net && (net.saveData === true || /2g/.test(net.effectiveType ?? ""));
+
+    let idle = 0;
+    let timer = 0;
+    const all = () => navItems.forEach((n) => router.prefetch(n.route));
+    const schedule = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        idle = window.requestIdleCallback(all, { timeout: 2500 });
+      } else {
+        timer = window.setTimeout(all, 1200); // Safari
+      }
+    };
+    if (!frugal) {
+      if (document.readyState === "complete") schedule();
+      else window.addEventListener("load", schedule, { once: true });
+    }
+
+    const onIntent = (e: Event) => {
+      const id = (e.target as Element | null)?.closest?.("[data-nav-id]")?.getAttribute("data-nav-id");
+      const item = navItems.find((n) => n.id === id);
+      if (item) router.prefetch(item.route);
+    };
+    document.addEventListener("pointerover", onIntent, { passive: true });
+    document.addEventListener("pointerdown", onIntent, { passive: true });
+
+    return () => {
+      if (idle) window.cancelIdleCallback(idle);
+      window.clearTimeout(timer);
+      window.removeEventListener("load", schedule);
+      document.removeEventListener("pointerover", onIntent);
+      document.removeEventListener("pointerdown", onIntent);
+    };
+  }, [router]);
+
   /* ── body scroll lock + ESC ── */
   useEffect(() => {
     document.body.style.overflow = menuOpen ? "hidden" : "";
@@ -180,12 +222,8 @@ export default function Navbar() {
   useEffect(() => {
     if (!pendingNav.current) return;
     pendingNav.current = false;
-    let raf = requestAnimationFrame(() => {
-      raf = requestAnimationFrame(() => {
-        void genieIn({ top: true }).finally(release);
-      });
-    });
-    return () => cancelAnimationFrame(raf);
+    window.clearTimeout(safety.current);
+    void genieIn({ top: true }).finally(release); // it waits a frame itself
   }, [pathname, release]);
 
   /**
@@ -209,11 +247,15 @@ export default function Navbar() {
       if (viaDock || from?.closest?.(".dock-glass")) setShowDock(true);
       setMenuOpen(false);
 
+      router.prefetch(target); // start loading now, not after the animation starts
+
       // picked from the menu or the footer: wait for the dock to rise (and the
       // menu to fade), then run the genie from the dock icons, not from the link
       if (viaDock) {
-        router.prefetch(target);
-        await new Promise((r) => window.setTimeout(r, 300));
+        // no wait needed if the dock is already up and no menu is covering it
+        if (menuOpen || !document.querySelector(".dock-glass")) {
+          await new Promise((r) => window.setTimeout(r, 160));
+        }
         const bar = document.querySelector(".dock-glass");
         // some icons are not in the phone dock: those use the Home orb
         const iconFor = (id: string) =>
@@ -236,14 +278,15 @@ export default function Navbar() {
       router.push(target, { scroll: false }); // genieIn() resets the scroll itself
 
       // safety net: if the route never changes, never leave the UI locked
-      window.setTimeout(() => {
+      window.clearTimeout(safety.current);
+      safety.current = window.setTimeout(() => {
         if (pendingNav.current) {
           pendingNav.current = false;
           void genieIn({ top: true }).finally(release);
         }
       }, 4500);
     },
-    [pathname, router, release, activeSection],
+    [pathname, router, release, activeSection, menuOpen],
   );
 
   const logoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -358,7 +401,7 @@ export default function Navbar() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             className="fixed inset-0 z-[100] flex flex-col justify-center overflow-hidden bg-bg/95"
           >
             <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,var(--line)_1px,transparent_1px),linear-gradient(to_bottom,var(--line)_1px,transparent_1px)] bg-[size:3.5rem_3.5rem] opacity-40" />

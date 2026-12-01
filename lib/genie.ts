@@ -11,7 +11,9 @@
  * matrix3d that maps it onto the genie curve (see genieMath.ts). All keyframes
  * are computed up front and played with the Web Animations API, so the browser
  * can run them on the compositor, even while the next route is rendering.
- * Touch devices get a lighter version: fewer strips, no silhouette shadow.
+ * Touch and low-end devices get a lighter version: fewer strips, no silhouette
+ * shadow. If the effect is still slow to start twice in a row, it is
+ * swapped for a quick fade, so navigation never stalls.
  * Hold Shift while clicking for slow motion.
  */
 import { genieOutline, genieQuads, quadTransform, type GenieGeo } from "./genieMath";
@@ -19,9 +21,11 @@ import { genieOutline, genieQuads, quadTransform, type GenieGeo } from "./genieM
 type Phase = "idle" | "out" | "blank" | "building" | "in";
 type Origin = { x: number; y: number; w: number };
 
-const OUT_MS = 520;
-const IN_MS = 580;
-const SETTLE_MS = 70; // lets in-view animations of the new page start before it is cloned
+const OUT_MS = 360;
+const IN_MS = 420;
+const SLOW_START_MS = 250; // click → first movement longer than this is felt as lag
+const FADE_MS = 140;
+const HANDOVER_MS = 130; // cross-fade from the last strip frame to the live page
 const OVERLAP = 1; // px, hides hairline seams between strips
 const Z = "45"; // under the navbar / dock (z-50) so they stay visible and clickable
 
@@ -39,6 +43,9 @@ let nextEl: Element | null = null; // where the next page comes out of
 let nextCache: Origin | null = null;
 let anims: Animation[] = [];
 let lite = false;
+let slowStarts = 0; // consecutive transitions over SLOW_START_MS
+let fadeOnly = false; // this device is too slow for the genie
+let fadePending = false;
 let shadow: SVGPathElement[] = [];
 let rim: SVGPathElement | null = null;
 let flip = false;
@@ -227,10 +234,14 @@ function emit(info: Info, a: number, b: number, isRoot = false): Node | null {
 
 const isTouch = () => window.matchMedia("(pointer: coarse)").matches || window.innerWidth < 768;
 
-function stripHeight(vh: number) {
+function isWeak() {
   const nav = navigator as Navigator & { deviceMemory?: number };
-  const weak = (nav.deviceMemory ?? 8) <= 4 || (navigator.hardwareConcurrency ?? 8) <= 4;
-  const target = lite ? (weak ? 14 : 18) : weak ? 24 : 44; // number of strips
+  return (nav.deviceMemory ?? 8) <= 4 || (navigator.hardwareConcurrency ?? 8) <= 4;
+}
+
+function stripHeight(vh: number) {
+  // every strip is one more clone of the screen, so this drives the build cost
+  const target = isWeak() ? (isTouch() ? 12 : 20) : isTouch() ? 18 : 36; // number of strips
   return Math.max(12, Math.ceil(vh / target));
 }
 
@@ -282,7 +293,7 @@ function build(reveal: boolean): boolean {
   if (!tree) return false;
 
   flip = readOrigin().y < H / 2;
-  lite = isTouch();
+  lite = isTouch() || isWeak();
   h.classList.toggle("genie-lite", lite);
   const sh = stripHeight(H);
   const N = Math.ceil(H / sh);
@@ -360,8 +371,9 @@ function draw(p: number) {
 
 /* ───────────────────────── timeline ───────────────────────── */
 
-// gentle ease at both ends; the two genie phases carry the rest of the character
-const ease = (t: number) => 0.5 * t + 0.5 * t * t * (3 - 2 * t);
+// the two genie phases carry most of the character; these shape the start and stop
+const easeOutPhase = (t: number) => 0.3 * t + 0.7 * t * t * (3 - 2 * t); // soft take-off
+const easeInPhase = (t: number) => 0.3 * t + 0.7 * t * (2 - t); // the new page settles gently
 
 /** play p from `a` to `b`; resolves false if something else took over */
 async function play(a: number, b: number, ms: number, token: number): Promise<boolean> {
@@ -372,7 +384,9 @@ async function play(a: number, b: number, ms: number, token: number): Promise<bo
   const duration = ms * slow;
   // One exact keyframe per display frame (up to 120 Hz) and no tweening between
   // them: browsers interpolate skewed matrix3d values badly and tear the strips.
+  // The same on every device: a lower rate is visible as stutter.
   const steps = Math.ceil(duration * 0.12);
+  const ease = b > a ? easeOutPhase : easeInPhase;
   const at = (t: number) => a + (b - a) * ease(t);
   const keys: Keyframe[][] = Array.from({ length: n }, () => []);
   for (let k = 0; k <= steps; k++) {
@@ -443,10 +457,15 @@ export const genieActive = () => phase !== "idle";
 export async function genieOut(): Promise<void> {
   if (!root() || reduced()) return;
   abort();
+  if (fadeOnly) {
+    fadePending = true; // switch at once, genieIn() fades the new page in
+    return;
+  }
   const token = ++seq;
   slow = lastShift ? 5 : 1;
   phase = "out";
 
+  const start = performance.now();
   let ok = false;
   try {
     ok = build(false);
@@ -458,6 +477,10 @@ export async function genieOut(): Promise<void> {
   draw(0); // identical to the live page, painted on top of it
   await frames(2); // let the strips rasterise before anything is hidden
   if (token !== seq) return;
+  // timed after the frames, so style, layout and paint of the strips count too
+  // (a hidden tab pauses frames, which says nothing about the device)
+  if (!document.hidden) slowStarts = performance.now() - start > SLOW_START_MS ? slowStarts + 1 : 0;
+  if (slowStarts >= 2) fadeOnly = true; // from the next navigation on
   if (host) host.classList.add("genie-desktop");
   document.documentElement.classList.add("genie-running");
   cover(true);
@@ -473,7 +496,15 @@ export async function genieOut(): Promise<void> {
 
 /** the (new) page pours out of the icon */
 export async function genieIn(opts: { top?: boolean } = {}): Promise<void> {
-  if (phase !== "out" && phase !== "blank") return;
+  if (phase !== "out" && phase !== "blank") {
+    // no genie (reduced motion, slow device, build failed): still land at the top
+    if (phase === "idle") {
+      if (opts.top) window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+      if (fadePending) root()?.animate?.([{ opacity: 0.35 }, { opacity: 1 }], { duration: FADE_MS, easing: "ease-out" });
+      fadePending = false;
+    }
+    return;
+  }
   const token = seq;
   window.clearTimeout(failsafe);
   if (phase === "out") await outDone;
@@ -482,8 +513,7 @@ export async function genieIn(opts: { top?: boolean } = {}): Promise<void> {
   phase = "building";
   cover(false); // the new page must be measurable and cloned as visible
   if (opts.top) window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
-  await frames(2);
-  await sleep(SETTLE_MS);
+  await frames(1);
   if (token !== seq) return;
 
   originEl = nextEl;
@@ -513,7 +543,7 @@ export async function genieIn(opts: { top?: boolean } = {}): Promise<void> {
   phase = "idle";
   if (h) {
     h.style.pointerEvents = "none";
-    h.style.transition = "opacity 90ms linear";
+    h.style.transition = `opacity ${HANDOVER_MS}ms ease-out`;
     h.style.opacity = "0";
     window.setTimeout(() => {
       if (phase === "idle" && h.style.opacity === "0") {
@@ -523,7 +553,7 @@ export async function genieIn(opts: { top?: boolean } = {}): Promise<void> {
         h.style.pointerEvents = "auto";
         layers = [];
       }
-    }, 120);
+    }, HANDOVER_MS + 30);
   }
 }
 
