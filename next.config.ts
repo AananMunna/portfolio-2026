@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
     remotePatterns: [{ protocol: 'https', hostname: 'res.cloudinary.com' }],
   },
   experimental: {
+    // keep prefetched static pages for an hour (default: 5 minutes)
+    staleTimes: { static: 3600 },
     // Import only the icons / motion helpers that are actually used.
     optimizePackageImports: ['lucide-react', 'motion/react', 'react-icons/si', 'react-icons/pi'],
   },
