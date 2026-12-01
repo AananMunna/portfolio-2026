@@ -21,10 +21,11 @@ import { genieOutline, genieQuads, quadTransform, type GenieGeo } from "./genieM
 type Phase = "idle" | "out" | "blank" | "building" | "in";
 type Origin = { x: number; y: number; w: number };
 
-const OUT_MS = 280;
-const IN_MS = 320;
+const OUT_MS = 360;
+const IN_MS = 420;
 const SLOW_START_MS = 250; // click → first movement longer than this is felt as lag
 const FADE_MS = 140;
+const HANDOVER_MS = 130; // cross-fade from the last strip frame to the live page
 const OVERLAP = 1; // px, hides hairline seams between strips
 const Z = "45"; // under the navbar / dock (z-50) so they stay visible and clickable
 
@@ -240,7 +241,7 @@ function isWeak() {
 
 function stripHeight(vh: number) {
   // every strip is one more clone of the screen, so this drives the build cost
-  const target = isWeak() ? (isTouch() ? 10 : 14) : isTouch() ? 14 : 28; // number of strips
+  const target = isWeak() ? (isTouch() ? 12 : 20) : isTouch() ? 18 : 36; // number of strips
   return Math.max(12, Math.ceil(vh / target));
 }
 
@@ -370,8 +371,9 @@ function draw(p: number) {
 
 /* ───────────────────────── timeline ───────────────────────── */
 
-// gentle ease at both ends; the two genie phases carry the rest of the character
-const ease = (t: number) => 0.5 * t + 0.5 * t * t * (3 - 2 * t);
+// the two genie phases carry most of the character; these shape the start and stop
+const easeOutPhase = (t: number) => 0.3 * t + 0.7 * t * t * (3 - 2 * t); // soft take-off
+const easeInPhase = (t: number) => 0.3 * t + 0.7 * t * (2 - t); // the new page settles gently
 
 /** play p from `a` to `b`; resolves false if something else took over */
 async function play(a: number, b: number, ms: number, token: number): Promise<boolean> {
@@ -382,8 +384,9 @@ async function play(a: number, b: number, ms: number, token: number): Promise<bo
   const duration = ms * slow;
   // One exact keyframe per display frame (up to 120 Hz) and no tweening between
   // them: browsers interpolate skewed matrix3d values badly and tear the strips.
-  // (60 Hz is plenty for the lighter version and halves the work).
-  const steps = Math.ceil(duration * (lite ? 0.06 : 0.12));
+  // The same on every device: a lower rate is visible as stutter.
+  const steps = Math.ceil(duration * 0.12);
+  const ease = b > a ? easeOutPhase : easeInPhase;
   const at = (t: number) => a + (b - a) * ease(t);
   const keys: Keyframe[][] = Array.from({ length: n }, () => []);
   for (let k = 0; k <= steps; k++) {
@@ -540,7 +543,7 @@ export async function genieIn(opts: { top?: boolean } = {}): Promise<void> {
   phase = "idle";
   if (h) {
     h.style.pointerEvents = "none";
-    h.style.transition = "opacity 90ms linear";
+    h.style.transition = `opacity ${HANDOVER_MS}ms ease-out`;
     h.style.opacity = "0";
     window.setTimeout(() => {
       if (phase === "idle" && h.style.opacity === "0") {
@@ -550,7 +553,7 @@ export async function genieIn(opts: { top?: boolean } = {}): Promise<void> {
         h.style.pointerEvents = "auto";
         layers = [];
       }
-    }, 120);
+    }, HANDOVER_MS + 30);
   }
 }
 
