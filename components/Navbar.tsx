@@ -19,7 +19,12 @@ import {
 import ThemeToggle from "./ThemeToggle";
 import Dock from "./Dock";
 import { scrollToTarget } from "@/lib/scroll";
-import { genieIn, genieOut, setGenieOrigins } from "@/lib/genie";
+import {
+  pageIn,
+  pageOut,
+  resetTransition,
+  setTransitionOrigin,
+} from "@/lib/pageTransition";
 
 type NavItem = {
   id: string;
@@ -70,8 +75,6 @@ export const navItems: NavItem[] = [
 const RESUME =
   "https://drive.google.com/file/d/17lmURlHIjW8VCMQNHw-ddDGYOg_t6iGM/view";
 
-const lenisTo = (target: string | number, immediate = false) => scrollToTarget(target, immediate);
-
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -85,10 +88,10 @@ export default function Navbar() {
   const lastY = useRef(0);
   const upRun = useRef(0); // px scrolled up in the current upward run
   const downRun = useRef(0); // px scrolled down in the current downward run
-  const busy = useRef(false);
-  const transitioning = useRef(false); // true from click until the new page has poured out
-  const pendingNav = useRef(false); // true when we are waiting for a real route change
-  const safety = useRef(0); // timer that unlocks the UI if a route never changes
+  const transitioning = useRef(false); // true from click until the new page is in
+  const pending = useRef<string | null>(null); // route we are waiting for
+  const runId = useRef(0); // bumped by every navigation
+  const safety = useRef(0); // timer that reveals the page if a route never changes
 
   /* ── active item is simply the current route ── */
   const activeSection = pathname.startsWith("/blog")
@@ -213,80 +216,79 @@ export default function Navbar() {
     };
   }, [menuOpen]);
 
-  const release = useCallback(() => {
-    busy.current = false;
-    transitioning.current = false;
+  /* ── page transitions ──
+     Clicks are never locked out: the latest one always wins. */
+  const finishNav = useCallback((run: number) => {
+    void pageIn().then(() => {
+      if (run === runId.current) transitioning.current = false;
+    });
   }, []);
 
-  /* ── new route mounted: the page pours out of the clicked icon ── */
+  /* the requested route has mounted: bring it in */
   useEffect(() => {
-    if (!pendingNav.current) return;
-    pendingNav.current = false;
+    if (pending.current !== pathname) return;
+    pending.current = null;
     window.clearTimeout(safety.current);
-    void genieIn({ top: true }).finally(release); // it waits a frame itself
-  }, [pathname, release]);
+    finishNav(runId.current);
+  }, [pathname, finishNav]);
+
+  /* browser back / forward during a transition: drop it and show the page */
+  useEffect(() => {
+    const cancel = () => {
+      runId.current++;
+      pending.current = null;
+      transitioning.current = false;
+      window.clearTimeout(safety.current);
+      resetTransition();
+    };
+    window.addEventListener("popstate", cancel);
+    return () => window.removeEventListener("popstate", cancel);
+  }, []);
 
   /**
-   * Every nav item is a page. The old page is sucked into the icon, the route
-   * loads underneath while that plays, then the new page pours out of it.
+   * Every nav item is a page. The old page fades towards the clicked item,
+   * then the new one grows out of it.
    */
   const go = useCallback(
-    async (item: NavItem, from?: Element | null, viaDock = false) => {
-      if (busy.current) return;
+    async (item: NavItem, from?: Element | null) => {
       const target = item.route;
+      if (pending.current === target) return; // already on the way there
 
       // already here: just glide back to the top, dock stays as it is
-      if (pathname === target) {
+      if (pathname === target && pending.current === null) {
         setMenuOpen(false);
-        lenisTo(0);
+        scrollToTarget(0);
         return;
       }
 
-      busy.current = true;
+      const run = ++runId.current;
+      pending.current = target;
       transitioning.current = true; // dock must not hide until the animation is over
-      if (viaDock || from?.closest?.(".dock-glass")) setShowDock(true);
+      window.clearTimeout(safety.current);
+      setTransitionOrigin(from); // before the menu closes
+      // picked from the dock, the menu or the footer: keep the dock up
+      if (!from?.closest?.("nav")) setShowDock(true);
       setMenuOpen(false);
+      router.prefetch(target);
 
-      router.prefetch(target); // start loading now, not after the animation starts
+      await pageOut();
+      if (run !== runId.current) return;
+      router.push(target, { scroll: false }); // pageIn() resets the scroll itself
 
-      // picked from the menu or the footer: wait for the dock to rise (and the
-      // menu to fade), then run the genie from the dock icons, not from the link
-      if (viaDock) {
-        // no wait needed if the dock is already up and no menu is covering it
-        if (menuOpen || !document.querySelector(".dock-glass")) {
-          await new Promise((r) => window.setTimeout(r, 160));
-        }
-        const bar = document.querySelector(".dock-glass");
-        // some icons are not in the phone dock: those use the Home orb
-        const iconFor = (id: string) =>
-          [id, "home"]
-            .map((key) => bar?.querySelector(`[data-nav-id="${key}"]`))
-            .find((el) => el && el.getBoundingClientRect().width > 0);
-        from = iconFor(item.id);
+      // changed their mind and came back before the other page arrived
+      if (pathname === target) {
+        pending.current = null;
+        finishNav(run);
+        return;
       }
 
-      // like a Mac: the page you leave minimises into its own nav item,
-      // the next one comes out of the item you clicked
-      const bar = from?.closest?.("[data-genie-bar]");
-      const into = bar?.querySelector(`[data-nav-id="${activeSection}"]`);
-      setGenieOrigins(from, into);
-
-      try {
-        await genieOut();
-      } catch {}
-      pendingNav.current = true;
-      router.push(target, { scroll: false }); // genieIn() resets the scroll itself
-
-      // safety net: if the route never changes, never leave the UI locked
-      window.clearTimeout(safety.current);
+      // safety net: never leave the page hidden if the route is slow or fails
       safety.current = window.setTimeout(() => {
-        if (pendingNav.current) {
-          pendingNav.current = false;
-          void genieIn({ top: true }).finally(release);
-        }
-      }, 4500);
+        transitioning.current = false;
+        resetTransition();
+      }, 4000);
     },
-    [pathname, router, release, activeSection, menuOpen],
+    [pathname, router, finishNav],
   );
 
   const logoClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -300,7 +302,7 @@ export default function Navbar() {
     const onNav = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
       const item = navItems.find((n) => n.id === id);
-      if (item) go(item, null, true); // same dock launch as the menu
+      if (item) void go(item);
     };
     window.addEventListener("nav-go", onNav);
     return () => window.removeEventListener("nav-go", onNav);
@@ -312,7 +314,8 @@ export default function Navbar() {
       <motion.nav
         style={isProject ? { display: "none" } : undefined}
         initial={false}
-        animate={{ y: scrolled ? -100 : 0, opacity: scrolled ? 0 : 1 }}
+        // `transform` strings run on the compositor; `x` / `y` would need JS every frame
+        animate={{ transform: `translateY(${scrolled ? -100 : 0}px)`, opacity: scrolled ? 0 : 1 }}
         transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
         className="fixed left-0 top-0 z-50 w-full"
       >
@@ -332,7 +335,7 @@ export default function Navbar() {
             />
           </Link>
 
-          <div data-genie-bar className="hidden items-center lg:flex">
+          <div className="hidden items-center lg:flex">
             {navItems
               .filter((n) => n.id !== "home")
               .map((n) => {
@@ -430,8 +433,8 @@ export default function Navbar() {
                       return (
                         <motion.button
                           key={n.id}
-                          initial={{ opacity: 0, y: 28 }}
-                          animate={{ opacity: 1, y: 0 }}
+                          initial={{ opacity: 0, transform: "translateY(20px)" }}
+                          animate={{ opacity: 1, transform: "translateY(0px)" }}
                           transition={{
                             duration: 0.38,
                             delay: i * 0.03,
@@ -439,7 +442,7 @@ export default function Navbar() {
                           }}
                           onMouseEnter={() => setHoveredRow(n.id)}
                           onMouseLeave={() => setHoveredRow(null)}
-                          onClick={() => go(n, null, true)}
+                          onClick={(e) => go(n, e.currentTarget)}
                           className="hover-target group relative flex items-center justify-between border-b hairline py-3.5 text-left sm:py-4"
                         >
                           <div className="flex items-baseline gap-5 sm:gap-10">
