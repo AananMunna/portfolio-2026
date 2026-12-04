@@ -45,6 +45,9 @@ export const viewport: Viewport = {
 // Theme = the device's preference (prefers-color-scheme). A manual toggle wins
 // for the rest of the browser session; otherwise the site also follows the
 // device live (e.g. auto dark at night). Runs before first paint: no flash.
+// Marks low-end devices (4 GB / 4 cores or less) so CSS can drop costly effects.
+const liteScript = `(function(){var n=navigator;if((n.deviceMemory||8)<=4||(n.hardwareConcurrency||8)<=4)document.documentElement.classList.add("lite")})();`;
+
 const themeScript = `(function(){try{var d=document.documentElement,m=matchMedia("(prefers-color-scheme: dark)");function set(x){d.dataset.theme=x?"dark":"light"}var s=null;try{s=sessionStorage.getItem("theme")}catch(e){}set(s?s==="dark":m.matches);var f=function(e){var t=null;try{t=sessionStorage.getItem("theme")}catch(x){}if(!t)set(e.matches)};m.addEventListener?m.addEventListener("change",f):m.addListener(f)}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -57,6 +60,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: liteScript }} />
       </head>
       <body suppressHydrationWarning>
         <CustomCursor />
