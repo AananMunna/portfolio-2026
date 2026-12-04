@@ -63,8 +63,8 @@ export default function Experience() {
           {experiences.map((exp) => (
             <motion.article
               key={exp.id}
-              initial={{ opacity: 0, y: 36 }}
-              whileInView={{ opacity: 1, y: 0 }}
+              initial={{ opacity: 0, transform: "translateY(36px)" }}
+              whileInView={{ opacity: 1, transform: "translateY(0px)" }}
               viewport={{ once: true, margin: "-10%" }}
               transition={{ duration: 0.8, ease }}
               className="card p-6 sm:p-9"
@@ -128,8 +128,8 @@ export default function Experience() {
                       return (
                         <motion.div
                           key={p.id}
-                          initial={{ opacity: 0, y: 24 }}
-                          whileInView={{ opacity: 1, y: 0 }}
+                          initial={{ opacity: 0, transform: "translateY(24px)" }}
+                          whileInView={{ opacity: 1, transform: "translateY(0px)" }}
                           viewport={{ once: true, margin: "-8%" }}
                           transition={{ duration: 0.7, delay: i * 0.1, ease }}
                           className="card card-hover group flex flex-col overflow-hidden !rounded-[1.25rem]"

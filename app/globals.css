@@ -356,3 +356,28 @@ html.page-moving .dock-glass {
   -webkit-backdrop-filter: none;
   background: var(--dock-ring);
 }
+
+/* the sticky case-study header and image badges blur what scrolls under them */
+@media (pointer: coarse) {
+  .backdrop-blur, .backdrop-blur-xl { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  header.backdrop-blur-xl { background: var(--void); }
+}
+html.lite .backdrop-blur, html.lite .backdrop-blur-xl { backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.lite header.backdrop-blur-xl { background: var(--void); }
+
+/* floating dock: slid with CSS, so it never waits for JavaScript */
+.dock-wrap {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(28px);
+  transition: transform .2s cubic-bezier(.4,0,1,1), opacity .2s ease, visibility 0s .2s;
+}
+.dock-wrap.dock-in {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition: transform .3s cubic-bezier(.22,1,.36,1), opacity .2s ease;
+}
+/* nothing off screen or hidden should keep animating */
+.dock-wrap:not(.dock-in) *, [data-paused] .marquee-run { animation-play-state: paused !important; }
+

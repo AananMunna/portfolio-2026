@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  AnimatePresence,
   motion,
   useMotionValue,
   useReducedMotion,
@@ -40,6 +39,8 @@ import { toggleTheme } from "./ThemeToggle";
  */
 
 const SIGMA = 42; // px: how tightly the magnification follows the pointer
+
+const noSubscribe = () => () => {};
 
 type Mode = { wide: boolean; fine: boolean; vw: number };
 
@@ -255,7 +256,6 @@ function Orb({
   const hopRef = useRef<HTMLDivElement>(null);
   const scale = useMagnify(mouseX, ref, layout.orbPeak, 60);
   const { scrollYProgress } = useScroll();
-  const progress = useSpring(scrollYProgress, { stiffness: 140, damping: 32, mass: 0.4 });
 
   return (
     <div ref={ref} style={{ width: layout.orbSlot, height: layout.tile + 18 }} className="relative shrink-0">
@@ -290,7 +290,7 @@ function Orb({
               stroke="var(--phosphor)"
               strokeWidth="2.25"
               strokeLinecap="round"
-              style={{ pathLength: progress }}
+              style={{ pathLength: scrollYProgress }}
             />
           </svg>
           <span className="dock-orb absolute inset-[7px] flex items-center justify-center rounded-full">
@@ -342,15 +342,15 @@ export default function Dock({
     />
   );
 
+  // Mounted once (after hydration, because the layout depends on the screen) and
+  // then only slid in and out: rebuilding it on every change of scroll direction
+  // costs frames in the middle of a scroll.
+  const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
+  if (!ready) return null;
+
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          initial={{ transform: "translateY(28px)", opacity: 0 }}
-          animate={{ transform: "translateY(0px)", opacity: 1 }}
-          exit={{ transform: "translateY(28px)", opacity: 0, transition: { duration: 0.2, ease: [0.4, 0, 1, 1] } }}
-          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-          className="pointer-events-none fixed left-1/2 z-50 w-max max-w-[calc(100vw-0.75rem)] -translate-x-1/2 will-change-transform"
+        <div
+          className={`dock-wrap pointer-events-none fixed left-1/2 z-50 w-max max-w-[calc(100vw-0.75rem)] -translate-x-1/2 ${visible ? "dock-in" : ""}`}
           style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)" }}
         >
           {/* keyed so the magnification curves are rebuilt if the mode flips */}
@@ -397,8 +397,6 @@ export default function Dock({
               />
             </div>
           </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        </div>
   );
 }
