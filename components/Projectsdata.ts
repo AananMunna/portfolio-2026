@@ -49,11 +49,9 @@ export const projects: Project[] = [
     year: '2025–2026',
     description:
       'A multi-tenant school management SaaS. I built most of the frontend (students, fee collection, documents, ID cards and every certificate type) and added some REST APIs on the Node/Express backend.',
-    link: '', // no public live link
+    link: 'https://eqrah.com.bd/',
     github: '', // private
     githubBackend: '', // private
-    liveNote:
-      'No public live link. This is a company project, and company policy doesn’t allow sharing it publicly.',
     tags: ['next.js', 'react', 'redux', 'typescript', 'node.js', 'express', 'mongodb', 'ant design'],
 
     tagline: 'Complete educational management system for schools.',
