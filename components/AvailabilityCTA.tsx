@@ -7,8 +7,8 @@ export default function AvailabilityCTA() {
   return (
     <section className="relative z-20 border-y border-white/10 bg-bg px-4 py-24 sm:px-8">
       <motion.div
-        initial={{ opacity: 0, y: 24 }}
-        whileInView={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0, transform: "translateY(24px)" }}
+        whileInView={{ opacity: 1, transform: "translateY(0px)" }}
         viewport={{ once: true, margin: "-15%" }}
         transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
         className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 md:flex-row md:items-center"

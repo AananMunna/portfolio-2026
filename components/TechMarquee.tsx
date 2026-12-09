@@ -1,5 +1,7 @@
 "use client";
 
+import { useRef } from "react";
+import { useInView } from "motion/react";
 import type { IconType } from "react-icons";
 import {
   SiNextdotjs,
@@ -74,8 +76,13 @@ function Row({ items, reverse = false, duration = 36 }: { items: Tech[]; reverse
 }
 
 export default function TechMarquee() {
+  const ref = useRef<HTMLElement>(null);
+  const onScreen = useInView(ref, { margin: "100px" });
+
   return (
     <section
+      ref={ref}
+      data-paused={onScreen ? undefined : ""}
       aria-label="Tech stack"
       className="relative z-20 border-y hairline bg-bg py-8 sm:py-10"
     >

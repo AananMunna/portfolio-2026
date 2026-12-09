@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useInView } from "motion/react";
 import { memo, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { scrollToTarget } from "@/lib/scroll";
@@ -244,12 +244,14 @@ export default function Hero() {
     setReduce(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }, []);
 
-  // Autoplay (cheap)
+  // Autoplay, only while the hero is on screen
+  const sectionRef = useRef<HTMLElement>(null);
+  const onScreen = useInView(sectionRef);
   useEffect(() => {
-    if (reduce || touched) return;
+    if (reduce || touched || !onScreen) return;
     const id = window.setInterval(() => setActive((a) => (a + 1) % layers.length), 4800);
     return () => window.clearInterval(id);
-  }, [reduce, touched]);
+  }, [reduce, touched, onScreen]);
 
   const pick = (i: number) => {
     setTouched(true);
@@ -310,7 +312,7 @@ export default function Hero() {
   );
 
   return (
-    <section className="relative bg-bg">
+    <section ref={sectionRef} className="relative bg-bg">
       {/* very light background – almost nothing */}
       <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="hero-ambient absolute inset-0" />

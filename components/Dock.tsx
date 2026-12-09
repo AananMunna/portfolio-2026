@@ -1,10 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  AnimatePresence,
   motion,
-  useAnimationControls,
   useMotionValue,
   useReducedMotion,
   useScroll,
@@ -41,6 +39,8 @@ import { toggleTheme } from "./ThemeToggle";
  */
 
 const SIGMA = 42; // px: how tightly the magnification follows the pointer
+
+const noSubscribe = () => () => {};
 
 type Mode = { wide: boolean; fine: boolean; vw: number };
 
@@ -105,6 +105,17 @@ function layoutFor({ wide, fine, vw }: Mode, reduce: boolean): Layout {
   };
 }
 
+/** icon hop on the compositor, so it stays smooth while the next page renders */
+function hopUp(el: HTMLElement | null, big: boolean) {
+  if (!el?.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const ys = big ? [0, -14, 0, -6, 0] : [0, -6, 0];
+  el.animate(
+    ys.map((y) => ({ transform: `translateY(${y}px)` })),
+    // `add` keeps the element's own transform (the orb is centred with one)
+    { duration: big ? 600 : 300, easing: "ease-out", composite: "add" },
+  );
+}
+
 const haptic = () => {
   try {
     navigator.vibrate?.(8);
@@ -162,7 +173,7 @@ function Slot({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const tileRef = useRef<HTMLDivElement>(null);
-  const bounce = useAnimationControls();
+  const glyphRef = useRef<HTMLDivElement>(null);
   const scale = useMagnify(mouseX, ref, layout.peak);
   const { magnify, peak } = layout;
 
@@ -184,12 +195,7 @@ function Slot({
         transition={{ type: "spring", stiffness: 600, damping: 26 }}
         onClick={() => {
           haptic();
-          if (hop) {
-            bounce.start({
-              y: magnify ? [0, -14, 0, -6, 0] : [0, -6, 0],
-              transition: { duration: magnify ? 0.65 : 0.32, ease: "easeOut" },
-            });
-          }
+          if (hop) hopUp(glyphRef.current, magnify);
           // effects like the theme venom start from the visible icon tile
           onPress(tileRef.current ?? ref.current!);
         }}
@@ -212,8 +218,8 @@ function Slot({
               className="dock-lift absolute inset-0 rounded-[28%]"
             />
           )}
-          <motion.div
-            animate={bounce}
+          <div
+            ref={glyphRef}
             className="dock-glyph relative flex h-full w-full items-center justify-center"
             data-active={active ? "1" : undefined}
           >
@@ -224,7 +230,7 @@ function Slot({
                 <span className="absolute inset-0 rounded-full bg-accent ring-2 ring-[var(--dock-ring)]" />
               </span>
             )}
-          </motion.div>
+          </div>
         </motion.div>
         <span className="dock-label mt-[3px]" data-active={active ? "1" : undefined}>
           {label}
@@ -247,14 +253,13 @@ function Orb({
   onPress: (el: Element) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const bounce = useAnimationControls();
+  const hopRef = useRef<HTMLDivElement>(null);
   const scale = useMagnify(mouseX, ref, layout.orbPeak, 60);
   const { scrollYProgress } = useScroll();
-  const progress = useSpring(scrollYProgress, { stiffness: 140, damping: 32, mass: 0.4 });
 
   return (
     <div ref={ref} style={{ width: layout.orbSlot, height: layout.tile + 18 }} className="relative shrink-0">
-      <motion.div animate={bounce} className="absolute bottom-[19px] left-1/2 -translate-x-1/2">
+      <div ref={hopRef} className="absolute bottom-[19px] left-1/2 -translate-x-1/2">
         <motion.button
           type="button"
           data-nav-id="home"
@@ -269,10 +274,7 @@ function Orb({
           }
           onClick={(e) => {
             haptic();
-            bounce.start({
-              y: [0, -14, 0, -6, 0],
-              transition: { duration: 0.65, ease: "easeOut" },
-            });
+            hopUp(hopRef.current, true);
             onPress(e.currentTarget);
           }}
           className="dock-orb-ring hover-target group relative flex items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -288,7 +290,7 @@ function Orb({
               stroke="var(--phosphor)"
               strokeWidth="2.25"
               strokeLinecap="round"
-              style={{ pathLength: progress }}
+              style={{ pathLength: scrollYProgress }}
             />
           </svg>
           <span className="dock-orb absolute inset-[7px] flex items-center justify-center rounded-full">
@@ -299,7 +301,7 @@ function Orb({
             />
           </span>
         </motion.button>
-      </motion.div>
+      </div>
     </div>
   );
 }
@@ -340,21 +342,20 @@ export default function Dock({
     />
   );
 
+  // Mounted once (after hydration, because the layout depends on the screen) and
+  // then only slid in and out: rebuilding it on every change of scroll direction
+  // costs frames in the middle of a scroll.
+  const ready = useSyncExternalStore(noSubscribe, () => true, () => false);
+  if (!ready) return null;
+
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          initial={{ y: 28, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 28, opacity: 0, transition: { duration: 0.22, ease: [0.4, 0, 1, 1] } }}
-          transition={{ type: "spring", stiffness: 300, damping: 30, mass: 0.9 }}
-          className="pointer-events-none fixed left-1/2 z-50 w-max max-w-[calc(100vw-0.75rem)] -translate-x-1/2 will-change-transform"
+        <div
+          className={`dock-wrap pointer-events-none fixed left-1/2 z-50 w-max max-w-[calc(100vw-0.75rem)] -translate-x-1/2 ${visible ? "dock-in" : ""}`}
           style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 12px)" }}
         >
           {/* keyed so the magnification curves are rebuilt if the mode flips */}
           <div
             key={`${mode.wide}-${mode.fine}-${reduce}`}
-            data-genie-bar
             role="navigation"
             aria-label="Quick navigation"
             onPointerMove={(e) => {
@@ -396,8 +397,6 @@ export default function Dock({
               />
             </div>
           </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        </div>
   );
 }

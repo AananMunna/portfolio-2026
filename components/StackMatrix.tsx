@@ -74,11 +74,11 @@ function useTyped(text: string, reduce: boolean) {
 
 /* ───────────── terminal (the sticky half) ───────────── */
 
-function Terminal({ tech, reduce }: { tech: Tech; reduce: boolean }) {
-  const n = useTyped(tech.code, reduce);
+function Terminal({ tech, instant, lines }: { tech: Tech; instant: boolean; lines: number }) {
+  const n = useTyped(tech.code, instant);
   const done = n >= tech.code.length;
-  const typed = tech.code.slice(0, n);
-  const lineCount = tech.code.split("\n").length;
+  // on the first render after a change `n` still belongs to the previous snippet
+  const typed = instant ? tech.code : tech.code.slice(0, n);
 
   return (
     <div
@@ -102,11 +102,12 @@ function Terminal({ tech, reduce }: { tech: Tech; reduce: boolean }) {
 
       {/* code */}
       <pre
-        className="overflow-hidden px-4 py-4 font-mono text-[12.5px] leading-[1.7] text-[#d6deeb] sm:text-[13px] sm:px-5"
-        style={{ minHeight: `${Math.max(lineCount, 9) * 1.7 * 13 + 32}px` }}
+        className="overflow-x-auto overflow-y-hidden px-4 py-4 font-mono text-[12.5px] leading-[1.7] text-[#d6deeb] sm:text-[13px] sm:px-5"
+        // sized for the longest snippet: a height that changes mid-scroll makes the page jump
+        style={{ height: `${lines * 1.7 * 13 + 32}px` }}
         aria-label={`${tech.name} code example`}
       >
-        <code className="block whitespace-pre-wrap break-words">
+        <code className="block whitespace-pre">
           {highlight(typed)}
           {!done && <span className="caret" />}
         </code>
@@ -117,12 +118,12 @@ function Terminal({ tech, reduce }: { tech: Tech; reduce: boolean }) {
         className="border-t px-4 py-3 font-mono text-[12px] leading-relaxed sm:px-5"
         style={{ borderColor: "rgba(255,255,255,0.07)", background: "rgba(255,255,255,0.025)" }}
       >
-        <p className="text-[#8b96a8]">
+        <p className="truncate text-[#8b96a8]">
           <span className="text-[#34d399]">$</span> {tech.cmd}
           {!done && <span className="caret ml-1" />}
         </p>
         <p
-          className="mt-1 text-[#34d399] transition-all duration-500"
+          className="mt-1 truncate text-[#34d399] transition-all duration-500"
           style={{ opacity: done ? 1 : 0, transform: done ? "none" : "translateY(4px)" }}
         >
           {tech.out}
@@ -142,6 +143,7 @@ export default function StackMatrix() {
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const tech = flat.find((t) => t.name === active) ?? flat[0];
+  const lines = useMemo(() => Math.max(9, ...flat.map((t) => t.code.split("\n").length)), [flat]);
 
   useEffect(() => {
     setReduce(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -181,7 +183,7 @@ export default function StackMatrix() {
           {/* terminal: sticks while the list scrolls (below the list on desktop's right, on top for phones) */}
           <div className="order-first lg:order-last">
             <div className="sticky top-[84px] z-10 lg:top-28">
-              <Terminal tech={tech} reduce={reduce} />
+              <Terminal tech={tech} instant={reduce || touch} lines={lines} />
               <p className="mt-3 hidden text-center font-mono text-[11px] text-muted lg:block">
                 {tech.name} · {tech.use}
               </p>
