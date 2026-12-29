@@ -36,12 +36,11 @@ const getImageRatio = (index: number) =>
   index % 3 === 1 ? 'aspect-[16/10]' : 'aspect-[7/5]';
 
 /**
- * Curtain reveal.
- * A single curtain covers the image. When the card scrolls into view,
- * it slides down from the top and away past the bottom edge, revealing
- * the image.
+ * Light entrance: the image fades in and rises a little when it reaches the
+ * screen. Only opacity and transform change, so it stays on the compositor,
+ * and nothing covers the image while you are scrolling past.
  */
-function EyeReveal({
+function Reveal({
   className = '',
   children,
 }: {
@@ -49,26 +48,23 @@ function EyeReveal({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const [shown, setShown] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
 
     if (typeof IntersectionObserver === 'undefined') {
-      setOpen(true);
+      setShown(true);
       return;
     }
 
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setOpen(true);
-          observer.disconnect(); // play once
-        }
-      },
-      { threshold: 0.25, rootMargin: '0px 0px -8% 0px' }
-    );
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setShown(true);
+        observer.disconnect(); // play once
+      }
+    });
 
     observer.observe(el);
     return () => observer.disconnect();
@@ -76,22 +72,13 @@ function EyeReveal({
 
   return (
     <div ref={ref} className={`relative overflow-hidden ${className}`}>
-      {/* Image layer – eases from slightly zoomed to normal as the curtain drops */}
       <div
-        className={`absolute inset-0 transition-transform duration-[1800ms] ease-out motion-reduce:transition-none ${
-          open ? 'scale-100' : 'scale-110'
+        className={`absolute inset-0 transition-[opacity,transform] duration-500 ease-out motion-reduce:transition-none ${
+          shown ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0 motion-reduce:translate-y-0 motion-reduce:opacity-100'
         }`}
       >
         {children}
       </div>
-
-      {/* Curtain: covers the image, then slides down and away */}
-      <span
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 z-10 bg-fg transition-transform duration-[1300ms] ease-[cubic-bezier(0.76,0,0.24,1)] will-change-transform motion-reduce:hidden ${
-          open ? 'translate-y-full' : 'translate-y-0'
-        }`}
-      />
     </div>
   );
 }
@@ -159,21 +146,22 @@ export default function ProjectsAppStore() {
                   index
                 )}`}
               >
-                {/* Image with curtain reveal */}
-                <EyeReveal className={`w-full bg-[#e9e9e9] ${getImageRatio(index)}`}>
+                {/* Image */}
+                <Reveal className={`w-full bg-[#e9e9e9] ${getImageRatio(index)}`}>
                   <Image
                     src={project.image}
                     alt={`${project.title} project preview`}
                     fill
-                    priority={index < 2}
+                    // real rendered widths, so the browser never downloads or
+                    // decodes a bigger file than the card needs
                     sizes={
                       isNarrow
-                        ? '(max-width: 768px) 100vw, 40vw'
-                        : '(max-width: 768px) 100vw, 58vw'
+                        ? '(min-width: 1280px) 480px, (min-width: 768px) 40vw, 100vw'
+                        : '(min-width: 1280px) 690px, (min-width: 768px) 56vw, 100vw'
                     }
-                    className="object-cover object-top transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+                    className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                   />
-                </EyeReveal>
+                </Reveal>
 
                 {/* Caption: title + tags */}
                 <div
