@@ -22,11 +22,11 @@ export default function AboutTeaser() {
         <div className="md:col-span-8">
           <p className="eyebrow">About</p>
           <h2 className="mt-3 text-[clamp(1.9rem,4.4vw,3.2rem)] font-semibold leading-[1.1] tracking-[-0.03em]">
-            I&apos;m Aanan, 24, from Kushtia.
-            <span className="text-muted"> I build web apps and learn by shipping them.</span>
+            I&apos;m Aanan, from Kushtia.
+            <span className="text-muted"> I learn by shipping real products.</span>
           </h2>
           <p className="mt-5 max-w-xl text-[17px] leading-relaxed text-fg/70">
-            No CS degree. I got good by building real things, breaking them, and fixing them.
+            I ask what can break first, write code that is easy to change, and tell you early if something will take longer.
           </p>
           <Link href="/about" className="hover-target btn-ghost mt-8">
             More about me <ArrowUpRight size={15} />

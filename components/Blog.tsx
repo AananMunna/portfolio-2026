@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "motion/react";
 import Link from "next/link";
 import { posts } from "@/lib/blogData";
 
@@ -22,12 +21,8 @@ export default function Blog() {
 
         <div className="md:col-span-8">
           {posts.map((post, i) => (
-            <motion.div
+            <div
               key={post.slug}
-              initial={{ opacity: 0, transform: "translateY(20px)" }}
-              whileInView={{ opacity: 1, transform: "translateY(0px)" }}
-              viewport={{ once: true, margin: "-10%" }}
-              transition={{ duration: 0.6, delay: i * 0.08, ease: [0.16, 1, 0.3, 1] }}
             >
               <Link
                 href={`/blog/${post.slug}`}
@@ -39,9 +34,9 @@ export default function Blog() {
                 <h3 className="font-display text-2xl font-bold tracking-tight text-fg transition-colors group-hover:text-accent sm:text-3xl">
                   {post.title}
                 </h3>
-                <p className="mt-3 max-w-2xl text-fg/60">{post.excerpt}</p>
+                <p className="mt-3 max-w-2xl text-muted">{post.excerpt}</p>
               </Link>
-            </motion.div>
+            </div>
           ))}
 
           <Link

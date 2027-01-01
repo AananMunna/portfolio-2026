@@ -17,7 +17,7 @@ const facts: [string, string][] = [
   ['Last job', 'Frontend Developer at Al Jaami Technologies (Jul 2025 – Apr 2026)'],
   ['Worked on', 'Eqrah, a multi-tenant school management SaaS'],
   ['Daily tools', 'Next.js, React, Node, Postgres, MongoDB'],
-  ['How I learned', 'By shipping, not from a CS degree'],
+  ['How I learned', 'By building and shipping real projects'],
 ];
 
 const habits = [

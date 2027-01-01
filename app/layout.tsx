@@ -2,8 +2,6 @@ import type { Metadata, Viewport } from 'next';
 import { Inter, JetBrains_Mono } from 'next/font/google';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
-import CustomCursor from '@/components/CustomCursor';
-import ClickSound from '@/components/ClickSound';
 import './globals.css';
 
 const inter = Inter({
@@ -23,6 +21,11 @@ export const metadata: Metadata = {
   title: { default: 'Aanan Munna | Full Stack Developer', template: '%s | Aanan Munna' },
   description:
     'Full Stack Developer building production SaaS, marketplace and logistics platforms with Next.js, React, Node.js, PostgreSQL and MongoDB.',
+  openGraph: {
+    type: 'website',
+    title: 'Aanan Munna | Full Stack Developer',
+    description: 'Full-stack developer who ships real products with Next.js and Node.',
+  },
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },
@@ -63,8 +66,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: liteScript }} />
       </head>
       <body suppressHydrationWarning>
-        <CustomCursor />
-        <ClickSound />
         <Navbar />
         <div id="page-root">
           {children}

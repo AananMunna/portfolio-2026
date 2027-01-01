@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "motion/react";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
@@ -37,15 +36,13 @@ const experiences = [
   // },
 ];
 
-const ease = [0.16, 1, 0.3, 1] as const;
-
 const rememberSpot = () => {
   try {
     sessionStorage.setItem("nav-target", "#experience");
   } catch {}
 };
 
-export default function Experience() {
+export default function Experience({ showProjects = true }: { showProjects?: boolean }) {
   return (
     <section id="experience" className="section-tint relative z-20 bg-bg">
       <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8 sm:py-32">
@@ -61,12 +58,8 @@ export default function Experience() {
 
         <div className="mt-14 space-y-8">
           {experiences.map((exp) => (
-            <motion.article
+            <article
               key={exp.id}
-              initial={{ opacity: 0, transform: "translateY(36px)" }}
-              whileInView={{ opacity: 1, transform: "translateY(0px)" }}
-              viewport={{ once: true, margin: "-10%" }}
-              transition={{ duration: 0.8, ease }}
               className="card p-6 sm:p-9"
             >
               {/* header */}
@@ -112,7 +105,7 @@ export default function Experience() {
               </div>
 
               {/* shipped projects */}
-              {exp.shipped.length > 0 && (
+              {showProjects && exp.shipped.length > 0 && (
                 <div className="mt-10 border-t hairline pt-8">
                   <div className="mb-5 flex items-center justify-between">
                     <p className="eyebrow">Shipped here · {exp.shipped.length} projects</p>
@@ -126,12 +119,8 @@ export default function Experience() {
                       const hasLive = Boolean(p.link);
 
                       return (
-                        <motion.div
+                        <div
                           key={p.id}
-                          initial={{ opacity: 0, transform: "translateY(24px)" }}
-                          whileInView={{ opacity: 1, transform: "translateY(0px)" }}
-                          viewport={{ once: true, margin: "-8%" }}
-                          transition={{ duration: 0.7, delay: i * 0.1, ease }}
                           className="card card-hover group flex flex-col overflow-hidden !rounded-[1.25rem]"
                         >
                           <Link
@@ -198,13 +187,13 @@ export default function Experience() {
                               <span className="ml-auto font-mono text-[11px] text-muted">{p.year}</span>
                             </div>
                           </div>
-                        </motion.div>
+                        </div>
                       );
                     })}
                   </div>
                 </div>
               )}
-            </motion.article>
+            </article>
           ))}
         </div>
       </div>
