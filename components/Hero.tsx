@@ -89,7 +89,7 @@ export default function Hero() {
             className="group relative block aspect-[1586/992] overflow-hidden rounded-2xl border hairline shadow-2xl"
           >
             <Image
-              src="/images/eqrah.webp"
+              src="/images/eqrah-v2.webp"
               alt="Eqrah school management dashboard"
               fill
               priority

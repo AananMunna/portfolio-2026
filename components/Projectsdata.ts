@@ -45,7 +45,7 @@ export const projects: Project[] = [
     title: 'Eqrah',
     category: 'EdTech SaaS',
     workType: 'company',
-    image: '/images/eqrah.webp',
+    image: '/images/eqrah-v2.webp',
     year: '2025–2026',
     description:
       'A multi-tenant school management SaaS. I built most of the frontend (students, fee collection, documents, ID cards and every certificate type) and added some REST APIs on the Node/Express backend.',
@@ -132,12 +132,12 @@ export const projects: Project[] = [
     tags: ['next.js', 'react', 'typescript', 'tailwind', 'framer motion'],
 
     tagline: 'Clean portfolio for a UI/UX designer running his own practice.',
-    role: 'Front-end Developer',
+    role: 'Main developer',
     type: 'Client portfolio website',
     status: 'Live',
 
     overview:
-      'Mohidul is a portfolio site for a UI/UX designer who came to Al Jaami Technologies to get his work online and support his design business. I built it in Next.js to show his work clearly, tell the story of each project and load fast.',
+      'Mohidul is a portfolio site for a UI/UX designer who came to Al Jaami Technologies to get his work online and support his design business. I was the main developer and took it from scratch to production in Next.js, to show his work clearly, tell the story of each project and load fast.',
 
     problem:
       'He was starting his own practice, so a generic template wasn’t going to work. The site had to be as polished as his design work, load fast, look good on every device and make it easy for a client to see what he does and get in touch.',

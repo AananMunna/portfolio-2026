@@ -56,9 +56,9 @@ export default function ProjectsAppStore() {
 
               <h2
                 id="projects-heading"
-                className="font-display text-5xl font-semibold leading-[0.95] tracking-tighter sm:text-6xl lg:text-7xl"
+                className="section-title"
               >
-                Selected <span className="text-accent">Works</span>
+                Selected <span className="text-accent">works.</span>
               </h2>
             </div>
 

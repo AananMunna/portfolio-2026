@@ -13,8 +13,8 @@ export default function AvailabilityCTA() {
             <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
             Open to remote work
           </p>
-          <h2 className="font-display text-4xl font-bold uppercase leading-[0.9] tracking-tighter sm:text-6xl">
-            Got something <span className="italic text-accent">to build?</span>
+          <h2 className="section-title">
+            Got something <span className="text-accent">to build?</span>
           </h2>
         </div>
 

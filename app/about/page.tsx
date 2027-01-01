@@ -14,6 +14,7 @@ const RESUME = 'https://drive.google.com/file/d/17lmURlHIjW8VCMQNHw-ddDGYOg_t6iG
 
 const facts: [string, string][] = [
   ['Right now', 'Open to remote full-stack and frontend roles'],
+  ['Since April 2026', 'Skills development at NSDA, completed Level 3 in Web'],
   ['Last job', 'Frontend Developer at Al Jaami Technologies (Jul 2025 – Apr 2026)'],
   ['Worked on', 'Eqrah, a multi-tenant school management SaaS'],
   ['Daily tools', 'Next.js, React, Node, Postgres, MongoDB'],

@@ -9,10 +9,10 @@
   --dimmer:    #0d1628;   /* hover backgrounds */
 
   /* ── PRIMARY — Phosphor Green ── */
-  --phosphor:  #00ff88;   /* main accent — glowing green */
-  --phosphor2: #00cc6a;   /* muted green — secondary text, OK labels */
-  --phosphor3: #00331a;   /* very dark green — subtle borders, eyebrows */
-  --phosphorA: rgba(0,255,136,0.06);  /* green tint bg */
+  --phosphor:  #7aa7ff;   /* main accent — soft blue */
+  --phosphor2: #5b8def;   /* muted green — secondary text, OK labels */
+  --phosphor3: #0d1f44;   /* very dark green — subtle borders, eyebrows */
+  --phosphorA: rgba(122,167,255,0.08);  /* green tint bg */
 
   /* ── ACCENT — Amber ── */
   --amber:     #ffb800;   /* warnings, year markers, XP ring */
@@ -28,7 +28,7 @@
 
   /* ── TEXT ── */
   --text:      #ccdae8;   /* primary body text */
-  --text2:     #6a7f98;   /* secondary / muted text */
+  --text2:     #8b9bb3;   /* secondary / muted text */
   --text3:     #2a3d58;   /* very dim text, labels, placeholders */
 
   /* ── FONTS ── */
@@ -101,14 +101,14 @@
    border-white/10, text-white/50, bg-white/[0.03] flips automatically.
    Anything that must stay truly white (cursor, dock) gets .keep-white. */
 :root {
-  --glow: rgba(0, 255, 136, 0.2);
+  --glow: rgba(122, 167, 255, 0.2);
   --vignette: rgba(3, 5, 12, 0.55);
   color-scheme: light;
 }
 :root[data-theme="dark"] { color-scheme: dark; }
 
 /* Light mode: "product page" palette. Cool white canvas, near-black ink,
-   hairline borders, soft layered shadows. Emerald stays as the one accent. */
+   hairline borders, soft layered shadows. Blue is the one accent. */
 :root:not([data-theme="dark"]) {
   color-scheme: light;
 
@@ -118,10 +118,10 @@
   --dim:       #e4e4e9;   /* borders */
   --dimmer:    #f0f0f3;
 
-  --phosphor:  #047857;   /* emerald, 5.3:1 on canvas */
-  --phosphor2: #036646;
-  --phosphor3: #d4efe3;
-  --phosphorA: rgba(4, 120, 87, 0.07);
+  --phosphor:  #1d4ed8;   /* blue, over 6:1 on canvas */
+  --phosphor2: #1e40af;
+  --phosphor3: #dbe6fd;
+  --phosphorA: rgba(29, 78, 216, 0.07);
 
   --amber:     #b45309;
   --amber2:    #92400e;
@@ -134,7 +134,7 @@
   --text2:     #5f6368;   /* 5.9:1 on canvas */
   --text3:     #aeaeb2;
 
-  --glow: rgba(4, 120, 87, 0.12);
+  --glow: rgba(29, 78, 216, 0.12);
   --vignette: rgba(0, 0, 0, 0);
 
   --color-white: #1d1d1f;
@@ -156,7 +156,7 @@
   --line-strong: rgba(255, 255, 255, 0.18);
   --card:        rgba(255, 255, 255, 0.03);
   --card-shadow: none;
-  --card-shadow-hover: 0 24px 60px -24px rgba(0, 255, 136, 0.18);
+  --card-shadow-hover: 0 24px 60px -24px rgba(122, 167, 255, 0.18);
   --glass:       rgba(7, 11, 22, 0.72);
   --dock-bg:     rgba(10, 14, 24, 0.72);
   --dock-ring:   #070b16;
@@ -251,7 +251,7 @@ html:not([data-theme="dark"]) .shadow-2xl {
 html:not([data-theme="dark"]) .hero-ambient {
   display: block;
   background:
-    radial-gradient(40% 50% at 18% 20%, rgba(4,120,87,.10), transparent 70%),
+    radial-gradient(40% 50% at 18% 20%, rgba(29,78,216,.10), transparent 70%),
     radial-gradient(38% 46% at 82% 14%, rgba(3,105,161,.09), transparent 70%),
     radial-gradient(45% 55% at 70% 88%, rgba(180,83,9,.07), transparent 70%);
 }

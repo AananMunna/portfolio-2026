@@ -1,5 +1,7 @@
 import Hero from '@/components/Hero';
 import Projects from '@/components/Projects';
+import Services from '@/components/Services';
+import Testimonials from '@/components/Testimonials';
 import Experience from '@/components/Experience';
 import StackSummary from '@/components/StackSummary';
 import AboutTeaser from '@/components/AboutTeaser';
@@ -12,6 +14,8 @@ export default function Home() {
     <main className="relative min-h-screen bg-bg">
       <Hero />
       <Projects />
+      <Testimonials />
+      <Services />
       <Experience showProjects={false} />
       <div id="skills">
         <StackSummary />

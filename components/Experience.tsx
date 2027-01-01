@@ -49,14 +49,31 @@ export default function Experience({ showProjects = true }: { showProjects?: boo
         <div className="max-w-2xl">
           <p className="eyebrow">Career record</p>
           <h2 className="section-title mt-3">
-            Where I&apos;ve <span className="text-accent">worked.</span>
+            Work and <span className="text-accent">training.</span>
           </h2>
           <p className="mt-4 text-[17px] leading-relaxed text-muted">
-            One team, one habit: take a feature from idea to something real people can use.
+            What I am doing now, and what I built before it.
           </p>
         </div>
 
         <div className="mt-14 space-y-8">
+          <article className="card p-6 sm:p-9">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h3 className="text-xl font-semibold tracking-tight text-fg sm:text-2xl">Skills development</h3>
+                <p className="mt-0.5 text-[15px] font-medium text-accent">
+                  National Skills Development Authority (NSDA), Bangladesh
+                </p>
+              </div>
+              <span className="self-start rounded-full bg-accent/10 px-3 py-1 font-mono text-[11.5px] font-medium tracking-wide text-accent">
+                Apr 2026 – Present
+              </span>
+            </div>
+            <p className="mt-5 max-w-3xl text-[16.5px] leading-[1.75] text-fg/75">
+              After Al Jaami I focused on building up my skills, and completed NSDA Level 3 in Web.
+            </p>
+          </article>
+
           {experiences.map((exp) => (
             <article
               key={exp.id}

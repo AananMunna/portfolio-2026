@@ -13,9 +13,8 @@ export default function Blog() {
     >
       <div className="grid grid-cols-1 gap-12 md:grid-cols-12 md:gap-20">
         <div className="md:col-span-4">
-          <h2 className="font-display text-4xl font-bold uppercase tracking-tighter sm:text-6xl md:sticky md:top-32">
-            Things I&apos;ve <br />
-            <span className="italic text-accent">Written</span>
+          <h2 className="section-title md:sticky md:top-32">
+            Things I&apos;ve <span className="text-accent">written.</span>
           </h2>
         </div>
 
