@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "motion/react";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
@@ -37,36 +36,47 @@ const experiences = [
   // },
 ];
 
-const ease = [0.16, 1, 0.3, 1] as const;
-
 const rememberSpot = () => {
   try {
     sessionStorage.setItem("nav-target", "#experience");
   } catch {}
 };
 
-export default function Experience() {
+export default function Experience({ showProjects = true }: { showProjects?: boolean }) {
   return (
     <section id="experience" className="section-tint relative z-20 bg-bg">
       <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8 sm:py-32">
         <div className="max-w-2xl">
           <p className="eyebrow">Career record</p>
           <h2 className="section-title mt-3">
-            Where I&apos;ve <span className="text-accent">worked.</span>
+            Work and <span className="text-accent">training.</span>
           </h2>
           <p className="mt-4 text-[17px] leading-relaxed text-muted">
-            One team, one habit: take a feature from idea to something real people can use.
+            What I am doing now, and what I built before it.
           </p>
         </div>
 
         <div className="mt-14 space-y-8">
+          <article className="card p-6 sm:p-9">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h3 className="text-xl font-semibold tracking-tight text-fg sm:text-2xl">Skills development</h3>
+                <p className="mt-0.5 text-[15px] font-medium text-accent">
+                  National Skills Development Authority (NSDA), Bangladesh
+                </p>
+              </div>
+              <span className="self-start rounded-full bg-accent/10 px-3 py-1 font-mono text-[11.5px] font-medium tracking-wide text-accent">
+                Apr 2026 – Present
+              </span>
+            </div>
+            <p className="mt-5 max-w-3xl text-[16.5px] leading-[1.75] text-fg/75">
+              After Al Jaami I focused on building up my skills, and completed NSDA Level 3 in Web.
+            </p>
+          </article>
+
           {experiences.map((exp) => (
-            <motion.article
+            <article
               key={exp.id}
-              initial={{ opacity: 0, transform: "translateY(36px)" }}
-              whileInView={{ opacity: 1, transform: "translateY(0px)" }}
-              viewport={{ once: true, margin: "-10%" }}
-              transition={{ duration: 0.8, ease }}
               className="card p-6 sm:p-9"
             >
               {/* header */}
@@ -112,7 +122,7 @@ export default function Experience() {
               </div>
 
               {/* shipped projects */}
-              {exp.shipped.length > 0 && (
+              {showProjects && exp.shipped.length > 0 && (
                 <div className="mt-10 border-t hairline pt-8">
                   <div className="mb-5 flex items-center justify-between">
                     <p className="eyebrow">Shipped here · {exp.shipped.length} projects</p>
@@ -126,12 +136,8 @@ export default function Experience() {
                       const hasLive = Boolean(p.link);
 
                       return (
-                        <motion.div
+                        <div
                           key={p.id}
-                          initial={{ opacity: 0, transform: "translateY(24px)" }}
-                          whileInView={{ opacity: 1, transform: "translateY(0px)" }}
-                          viewport={{ once: true, margin: "-8%" }}
-                          transition={{ duration: 0.7, delay: i * 0.1, ease }}
                           className="card card-hover group flex flex-col overflow-hidden !rounded-[1.25rem]"
                         >
                           <Link
@@ -198,13 +204,13 @@ export default function Experience() {
                               <span className="ml-auto font-mono text-[11px] text-muted">{p.year}</span>
                             </div>
                           </div>
-                        </motion.div>
+                        </div>
                       );
                     })}
                   </div>
                 </div>
               )}
-            </motion.article>
+            </article>
           ))}
         </div>
       </div>

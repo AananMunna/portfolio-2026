@@ -72,6 +72,9 @@ export const navItems: NavItem[] = [
   },
 ];
 
+/** the top bar is visible up to this scroll position */
+const TOP_BAR_LIMIT = 70;
+
 const RESUME =
   "https://drive.google.com/file/d/17lmURlHIjW8VCMQNHw-ddDGYOg_t6iGM/view";
 
@@ -87,7 +90,6 @@ export default function Navbar() {
 
   const lastY = useRef(0);
   const upRun = useRef(0); // px scrolled up in the current upward run
-  const downRun = useRef(0); // px scrolled down in the current downward run
   const transitioning = useRef(false); // true from click until the new page is in
   const pending = useRef<string | null>(null); // route we are waiting for
   const runId = useRef(0); // bumped by every navigation
@@ -109,58 +111,45 @@ export default function Navbar() {
               : "home";
 
   /* ── dock visibility ──
-     The dock is hidden ONLY by scrolling down. Any deliberate upward scroll
-     (also all the way back to the top) shows it, and it can never disappear
-     while a page transition is running. Hysteresis keeps touch jitter out. */
+     Only when the top bar is out of view AND the visitor is scrolling back up.
+     At the top of any page, and while scrolling down, it stays hidden. */
   useEffect(() => {
-    const onScroll = () => {
-      const y = window.scrollY;
-      setScrolled(y > 70);
-      const dy = y - lastY.current;
-      if (dy < 0) {
-        downRun.current = 0;
-        upRun.current += -dy;
-        if (upRun.current > 14) setShowDock(true);
-      } else if (dy > 0) {
-        upRun.current = 0;
-        downRun.current += dy;
-        if (downRun.current > 10 && !transitioning.current) setShowDock(false);
-      }
-      lastY.current = y;
-    };
-    lastY.current = window.scrollY;
-    onScroll();
-    let ticking = false;
-    const throttled = () => {
-      if (ticking) return;
-      ticking = true;
-      requestAnimationFrame(() => {
-        ticking = false;
-        onScroll();
-      });
-    };
-    window.addEventListener("scroll", throttled, { passive: true });
-    return () => window.removeEventListener("scroll", throttled);
-  }, [pathname]);
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      // clamped, so the rubber-band bounce on phones does not count as "up"
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const y = Math.max(0, Math.min(window.scrollY, max));
+      const past = y > TOP_BAR_LIMIT;
+      setScrolled(past);
 
-  /* ── macOS-style auto-hide: nudge the pointer to the bottom edge to bring the dock back ── */
-  useEffect(() => {
-    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-    let byEdge = false;
-    const onMove = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse") return;
-      const fromBottom = window.innerHeight - e.clientY;
-      if (fromBottom < 56) {
-        byEdge = true;
-        setShowDock(true);
-      } else if (byEdge && fromBottom > 130 && !transitioning.current) {
-        byEdge = false;
+      const dy = y - lastY.current;
+      lastY.current = y;
+      if (dy > 0) {
+        upRun.current = 0;
         setShowDock(false);
+      } else if (dy < 0) {
+        upRun.current -= dy;
+        if (upRun.current > 12) setShowDock(past);
       }
+      if (!past) setShowDock(false);
     };
-    window.addEventListener("pointermove", onMove, { passive: true });
-    return () => window.removeEventListener("pointermove", onMove);
-  }, []);
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+
+    // a new page starts with the dock hidden
+    upRun.current = 0;
+    lastY.current = window.scrollY;
+    setShowDock(false);
+    setScrolled(window.scrollY > TOP_BAR_LIMIT);
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [pathname]);
 
   /* ── load every page ahead of time, so a click only has to render it ──
      Nav items are buttons, not links, so Next.js does not prefetch them itself.
@@ -266,8 +255,6 @@ export default function Navbar() {
       transitioning.current = true; // dock must not hide until the animation is over
       window.clearTimeout(safety.current);
       setTransitionOrigin(from); // before the menu closes
-      // picked from the dock, the menu or the footer: keep the dock up
-      if (!from?.closest?.("nav")) setShowDock(true);
       setMenuOpen(false);
       router.prefetch(target);
 
@@ -412,7 +399,10 @@ export default function Navbar() {
             {(
               <>
                 <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between px-5 py-5 sm:px-10">
-                  <span className="eyebrow">Navigation</span>
+                  <span className="flex items-center gap-3">
+                    <span className="eyebrow">Navigation</span>
+                    <ThemeToggle className="pointer-events-auto !h-10 !w-10" />
+                  </span>
                   <button
                     onClick={() => setMenuOpen(false)}
                     aria-label="Close menu"

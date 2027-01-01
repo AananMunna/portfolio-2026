@@ -84,7 +84,7 @@ export async function POST(req: Request) {
       text: `${message}\n\n— ${name} <${email}>\nType: ${kind}`,
       html: `
         <div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:auto;color:#1d1d1f">
-          <p style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#047857;margin:0 0 8px">New message · ${esc(kind)}</p>
+          <p style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#1d4ed8;margin:0 0 8px">New message · ${esc(kind)}</p>
           <h2 style="margin:0 0 16px;font-size:20px">${esc(subject)}</h2>
           <div style="white-space:pre-wrap;line-height:1.65;font-size:15px;padding:16px;border:1px solid #e4e4e9;border-radius:12px;background:#fafafa">${esc(message)}</div>
           <p style="margin:18px 0 0;font-size:14px"><strong>${esc(name)}</strong><br/><a href="mailto:${esc(email)}">${esc(email)}</a></p>
