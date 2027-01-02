@@ -5,23 +5,6 @@ import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { projects, projectSlug } from './Projectsdata';
 
-/**
- * Staggered 3-step rhythm (repeats):
- *  0 → wide card, left
- *  1 → narrower card, right (top-aligned with the wide one)
- *  2 → wide card, centered on its own row
- */
-const getCardLayout = (index: number) => {
-  switch (index % 3) {
-    case 0:
-      return 'md:col-span-7';
-    case 1:
-      return 'md:col-span-5 md:self-start';
-    default:
-      return 'md:col-span-7 md:col-start-3';
-  }
-};
-
 const workLabel = (type: 'company' | 'personal') =>
   type === 'company' ? 'Company work' : 'Personal project';
 
@@ -31,9 +14,6 @@ const rememberSpot = () => {
     sessionStorage.setItem('nav-target', '#work');
   } catch {}
 };
-
-const getImageRatio = (index: number) =>
-  index % 3 === 1 ? 'aspect-[16/10]' : 'aspect-[7/5]';
 
 export default function ProjectsAppStore() {
   if (!projects.length) return null;
@@ -74,9 +54,9 @@ export default function ProjectsAppStore() {
           </div>
         </header>
 
-        {/* Staggered grid */}
-        <div className="grid grid-cols-1 gap-x-8 gap-y-12 md:grid-cols-12 md:gap-y-16 lg:gap-x-12">
-          {projects.map((project, index) => {
+        {/* Equal cards, strongest own project first */}
+        <div className="grid grid-cols-1 gap-x-8 gap-y-12 md:grid-cols-3">
+          {projects.map((project) => {
             // Optional `tags` field on a project; falls back to its category.
             const rawTags = (project as { tags?: string[] }).tags;
             const tags =
@@ -84,28 +64,22 @@ export default function ProjectsAppStore() {
                 ? rawTags
                 : [project.category];
 
-            const isNarrow = index % 3 === 1;
-
             const href = `/projects/${projectSlug(project)}`;
 
             return (
-              <article key={project.id} className={`min-w-0 ${getCardLayout(index)}`}>
+              <article key={project.id} className="flex min-w-0 flex-col">
                 <Link
                   href={href}
                   onClick={rememberSpot}
                   aria-label={`Read the ${project.title} case study`}
-                  className={`group relative block w-full overflow-hidden bg-[#e9e9e9] outline-none hover-target focus-visible:ring-2 focus-visible:ring-accent ${getImageRatio(index)}`}
+                  className={`group relative block w-full overflow-hidden bg-[#e9e9e9] outline-none hover-target focus-visible:ring-2 focus-visible:ring-accent aspect-[7/5]`}
                 >
                   <Image
                     src={project.image}
                     alt={`${project.title} project preview`}
                     fill
                     // real rendered widths, so the browser never downloads more than the card needs
-                    sizes={
-                      isNarrow
-                        ? '(min-width: 1280px) 480px, (min-width: 768px) 40vw, 100vw'
-                        : '(min-width: 1280px) 690px, (min-width: 768px) 56vw, 100vw'
-                    }
+                    sizes="(min-width: 1280px) 390px, (min-width: 768px) 33vw, 100vw"
                     className="object-cover object-top transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                   />
                 </Link>
@@ -131,7 +105,7 @@ export default function ProjectsAppStore() {
                   ))}
                 </ul>
 
-                <div className="mt-3 flex gap-6 text-[14px] font-semibold">
+                <div className="mt-auto flex gap-6 pt-3 text-[14px] font-semibold">
                   <Link href={href} onClick={rememberSpot} className="hover-target inline-flex min-h-11 items-center gap-1 text-accent">
                     Case study <ArrowUpRight size={15} />
                   </Link>

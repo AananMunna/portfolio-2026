@@ -1,6 +1,7 @@
 import Image, { getImageProps } from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, Github, Linkedin, Mail } from "lucide-react";
+import ParcelDemo from "./ParcelDemo";
 
 /**
  * Server component on purpose: the headline, proof and product screenshot are
@@ -13,12 +14,6 @@ const links = [
   { name: "GitHub", href: "https://github.com/AananMunna", icon: Github },
   { name: "LinkedIn", href: "https://www.linkedin.com/in/aanan-munna/", icon: Linkedin },
   { name: "Email", href: "mailto:aananmunna420@gmail.com", icon: Mail },
-];
-
-const proof = [
-  ["Eqrah", "School SaaS I built most of the frontend for"],
-  ["CourierGo", "Courier platform I built end to end"],
-  ["Al Jaami", "Frontend Developer, Jul 2025 – Apr 2026"],
 ];
 
 function Socials({ className }: { className: string }) {
@@ -82,11 +77,11 @@ export default function Hero() {
           </div>
 
           <h1 className="mt-5 text-balance text-[clamp(1.9rem,4.2vw,3.3rem)] font-semibold leading-[1.12] tracking-[-0.035em] text-fg">
-            I build <span className="text-accent">school and courier management</span> apps.
+            I build web apps that <span className="text-accent">businesses run on</span> every day.
           </h1>
 
           <p className="mt-3 max-w-xl text-[16px] leading-relaxed text-muted sm:text-[17.5px]">
-            Full-stack developer working with Next.js and Node, from the screen to the database.
+            Full-stack developer working with Next.js and Node. Previously frontend developer at Al Jaami, building a school management SaaS.
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">
@@ -126,14 +121,9 @@ export default function Hero() {
           <Socials className="mt-3 flex flex-wrap lg:hidden" />
         </figure>
 
-        <dl className="grid gap-px overflow-hidden rounded-2xl border hairline bg-[var(--line)] sm:grid-cols-3 lg:col-span-12">
-          {proof.map(([k, v]) => (
-            <div key={k} className="bg-bg px-5 py-4">
-              <dt className="text-[17px] font-semibold tracking-tight text-fg">{k}</dt>
-              <dd className="mt-0.5 text-[13.5px] leading-snug text-muted">{v}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="lg:col-span-12">
+          <ParcelDemo />
+        </div>
       </div>
     </section>
   );

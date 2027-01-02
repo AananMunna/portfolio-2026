@@ -41,6 +41,102 @@ export interface Project {
 
 export const projects: Project[] = [
   {
+    id: 1,
+    title: 'CourierGo',
+    category: 'Logistics Platform',
+    workType: 'personal',
+    image: '/images/courier.webp',
+    year: '2025',
+    description:
+      'A courier platform I built end to end. Customers book parcels, admins assign riders, riders update delivery status, and anyone can track a parcel with a code. Payments through bKash.',
+    link: 'https://couriergo.vercel.app/',
+    github: 'https://github.com/AananMunna/Courier-Logistics-Platform-Frontend',
+    githubBackend: '', // TODO: add the backend repo URL
+    tags: ['next.js', 'typescript', 'tailwind', 'express', 'postgresql', 'prisma', 'redis'],
+
+    tagline: 'Book a parcel, assign a rider, track it to the door.',
+    role: 'Full-stack Developer',
+    type: 'Full-stack logistics platform',
+    status: 'Live',
+
+    overview:
+      'CourierGo is a courier and logistics app modelled on services like Pathao Courier, RedX and Steadfast. A customer books a parcel, an admin assigns a rider, and the rider moves it through each delivery stage. There are separate dashboards for each role, public tracking and a bKash payment flow. I built both the Next.js frontend and the Node/Express backend myself.',
+
+    problem:
+      'A lot of online selling in Bangladesh depends on couriers to get parcels from sellers to buyers. A system like that is more than CRUD. It needs different roles, parcels that can only move through valid statuses, rider onboarding, hub routing, payment records that add up, and tracking that anyone can use without exposing private data.',
+
+    solution:
+      'There are three roles: Customer, Rider and Admin. Parcels follow a fixed status flow. Data lives in PostgreSQL, OTPs go through Redis, and a separate REST API serves the Next.js frontend. The frontend calls that API through a Next.js proxy, so auth cookies stay first-party and I don’t have to fight CORS.',
+
+    features: [
+      {
+        title: 'Three roles, three dashboards',
+        desc: 'Customers, riders and admins each get their own protected pages and permissions.',
+      },
+      {
+        title: 'Delivery lifecycle',
+        desc: 'PENDING → ASSIGNED → PICKED_UP → IN_TRANSIT → OUT_FOR_DELIVERY → DELIVERED or FAILED. Every change is saved as a tracking event that can’t be edited later.',
+      },
+      {
+        title: 'Booking and payment',
+        desc: 'A four-step booking form with live fee calculation. Pay with bKash or cash on delivery, see payment history, cancel before pickup.',
+      },
+      {
+        title: 'Rider side',
+        desc: 'Riders apply and wait for admin approval. After that they see their assigned parcels, update status, report problems and check earnings.',
+      },
+      {
+        title: 'Admin panel',
+        desc: 'Analytics, rider assignment, application review, hubs, users, payments and audit logs.',
+      },
+      {
+        title: 'Public tracking',
+        desc: 'Enter a tracking code and see the full timeline. No login needed.',
+      },
+      {
+        title: 'Backend',
+        desc: 'TypeScript, Express, PostgreSQL with Prisma, Redis, Zod validation, JWT auth, transactions and soft deletes.',
+      },
+      {
+        title: 'Frontend',
+        desc: 'Next.js App Router, TanStack Query and Form, Zod, shadcn/ui and Recharts, with routes that change by role.',
+      },
+    ],
+
+    challenges: [
+      {
+        challenge: 'Two admins assigning the same parcel at the same moment.',
+        solution:
+          'I made the update conditional on the parcel still being in the expected status, inside a transaction. If someone else got there first, the request fails with a conflict instead of overwriting.',
+      },
+      {
+        challenge: 'Stopping parcels from jumping to random statuses.',
+        solution:
+          'A transition map decides which status can follow which. A parcel can’t skip a step or go backwards.',
+      },
+      {
+        challenge: 'Rider onboarding. Not everyone should be able to accept deliveries.',
+        solution:
+          'A rider applies, verifies their email, and then waits for an admin to approve them before getting any assignments.',
+      },
+      {
+        challenge: 'Supporting bKash and cash on delivery without two separate code paths.',
+        solution:
+          'Both go through one Payment model, so analytics, parcel payment status and the admin views all read from the same place.',
+      },
+      {
+        challenge: 'CORS and cookie problems between a separate frontend and backend.',
+        solution:
+          'API calls go through the Next.js app, so the auth cookie stays first-party. Session-aware middleware protects the routes.',
+      },
+      {
+        challenge: 'A few backend quirks I had to live with.',
+        solution:
+          'I handled them on the client: filtering payments there, safer profile updates, normalising tracking codes and clearer upload errors.',
+      },
+    ],
+  },
+  {
     id: 8,
     title: 'Eqrah',
     category: 'EdTech SaaS',
@@ -182,102 +278,6 @@ export const projects: Project[] = [
         challenge: 'Case studies that are easy to read.',
         solution:
           'Every project page follows the same order (problem, process, outcome) with restrained motion.',
-      },
-    ],
-  },
-  {
-    id: 1,
-    title: 'CourierGo',
-    category: 'Logistics Platform',
-    workType: 'personal',
-    image: '/images/courier.webp',
-    year: '2025',
-    description:
-      'A courier platform I built end to end. Customers book parcels, admins assign riders, riders update delivery status, and anyone can track a parcel with a code. Payments through bKash.',
-    link: 'https://couriergo.vercel.app/',
-    github: 'https://github.com/AananMunna/Courier-Logistics-Platform-Frontend',
-    githubBackend: '', // TODO: add the backend repo URL
-    tags: ['next.js', 'typescript', 'tailwind', 'express', 'postgresql', 'prisma', 'redis'],
-
-    tagline: 'Book a parcel, assign a rider, track it to the door.',
-    role: 'Full-stack Developer',
-    type: 'Full-stack logistics platform',
-    status: 'Live',
-
-    overview:
-      'CourierGo is a courier and logistics app modelled on services like Pathao Courier, RedX and Steadfast. A customer books a parcel, an admin assigns a rider, and the rider moves it through each delivery stage. There are separate dashboards for each role, public tracking and a bKash payment flow. I built both the Next.js frontend and the Node/Express backend myself.',
-
-    problem:
-      'A lot of online selling in Bangladesh depends on couriers to get parcels from sellers to buyers. A system like that is more than CRUD. It needs different roles, parcels that can only move through valid statuses, rider onboarding, hub routing, payment records that add up, and tracking that anyone can use without exposing private data.',
-
-    solution:
-      'There are three roles: Customer, Rider and Admin. Parcels follow a fixed status flow. Data lives in PostgreSQL, OTPs go through Redis, and a separate REST API serves the Next.js frontend. The frontend calls that API through a Next.js proxy, so auth cookies stay first-party and I don’t have to fight CORS.',
-
-    features: [
-      {
-        title: 'Three roles, three dashboards',
-        desc: 'Customers, riders and admins each get their own protected pages and permissions.',
-      },
-      {
-        title: 'Delivery lifecycle',
-        desc: 'PENDING → ASSIGNED → PICKED_UP → IN_TRANSIT → OUT_FOR_DELIVERY → DELIVERED or FAILED. Every change is saved as a tracking event that can’t be edited later.',
-      },
-      {
-        title: 'Booking and payment',
-        desc: 'A four-step booking form with live fee calculation. Pay with bKash or cash on delivery, see payment history, cancel before pickup.',
-      },
-      {
-        title: 'Rider side',
-        desc: 'Riders apply and wait for admin approval. After that they see their assigned parcels, update status, report problems and check earnings.',
-      },
-      {
-        title: 'Admin panel',
-        desc: 'Analytics, rider assignment, application review, hubs, users, payments and audit logs.',
-      },
-      {
-        title: 'Public tracking',
-        desc: 'Enter a tracking code and see the full timeline. No login needed.',
-      },
-      {
-        title: 'Backend',
-        desc: 'TypeScript, Express, PostgreSQL with Prisma, Redis, Zod validation, JWT auth, transactions and soft deletes.',
-      },
-      {
-        title: 'Frontend',
-        desc: 'Next.js App Router, TanStack Query and Form, Zod, shadcn/ui and Recharts, with routes that change by role.',
-      },
-    ],
-
-    challenges: [
-      {
-        challenge: 'Two admins assigning the same parcel at the same moment.',
-        solution:
-          'I made the update conditional on the parcel still being in the expected status, inside a transaction. If someone else got there first, the request fails with a conflict instead of overwriting.',
-      },
-      {
-        challenge: 'Stopping parcels from jumping to random statuses.',
-        solution:
-          'A transition map decides which status can follow which. A parcel can’t skip a step or go backwards.',
-      },
-      {
-        challenge: 'Rider onboarding. Not everyone should be able to accept deliveries.',
-        solution:
-          'A rider applies, verifies their email, and then waits for an admin to approve them before getting any assignments.',
-      },
-      {
-        challenge: 'Supporting bKash and cash on delivery without two separate code paths.',
-        solution:
-          'Both go through one Payment model, so analytics, parcel payment status and the admin views all read from the same place.',
-      },
-      {
-        challenge: 'CORS and cookie problems between a separate frontend and backend.',
-        solution:
-          'API calls go through the Next.js app, so the auth cookie stays first-party. Session-aware middleware protects the routes.',
-      },
-      {
-        challenge: 'A few backend quirks I had to live with.',
-        solution:
-          'I handled them on the client: filtering payments there, safer profile updates, normalising tracking codes and clearer upload errors.',
       },
     ],
   },

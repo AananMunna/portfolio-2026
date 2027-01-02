@@ -36,7 +36,7 @@ export const readingTime = (post: BlogPost) => {
   return Math.max(1, Math.round(words / 200));
 };
 
-export const posts: BlogPost[] = [
+const allPosts: BlogPost[] = [
   {
     slug: "two-admins-one-parcel",
     title: "Two admins, one parcel: stopping double assignments in CourierGo",
@@ -383,6 +383,9 @@ export function canMove(from: Status, to: Status) {
     ],
   },
 ];
+
+/** The RentNest post stays unpublished until the project itself is shown. */
+export const posts = allPosts.filter((p) => p.slug !== "dont-trust-the-stripe-redirect");
 
 export const getPost = (slug: string) => posts.find((p) => p.slug === slug);
 
